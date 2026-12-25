@@ -1,0 +1,16 @@
+# Soubory, které Git ignoruje = nikdy se nedostanou do (veřejného) repa na GitHubu.
+# Každý řádek = jeden soubor nebo složka. Řádky začínající # jsou komentáře.
+
+# Poznámky pro Clauda a seznam úkolů – osobní údaje, ID Sheetu, info o PC a účtech
+CLAUDE.md
+UKOLY.md
+
+# Návod na propojení Clauda s Google Sheets – obsahuje cesty z PC, appka ho nepotřebuje
+docs/navod-google-sheets-konektor.md
+
+# Nastavení Claude Code (spouštění appky ve vestavěném prohlížeči)
+.claude/
+
+# Pro jistotu: kdyby se do složky dostal soubor s URL/tokenem API
+test-api.json
+*.local.json

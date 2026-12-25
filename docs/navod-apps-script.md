@@ -1,0 +1,80 @@
+# Návod: nasazení Apps Script API (testovací Sheet)
+
+> Fáze 2. Popis API: `docs/api.md`. Kód: složka `apps-script/`.
+> Vše dělej v Chrome pod **soukromým** Google účtem (ten, kterému patří „Habit tracker - TEST“).
+> V závorce je anglický název, kdyby bylo rozhraní anglicky.
+> **Pozor na víc účtů v jednom Chrome:** Apps Script se plete, když je v okně přihlášený soukromý
+> i firemní účet (editor nebo autorizace se otevře pod špatným účtem, chyba „Nelze otevřít soubor“).
+> Použij Chrome profil, kde je přihlášený **jen** soukromý účet, nebo anonymní okno (Ctrl+Shift+N) a přihlas se jen soukromým.
+> Kód zkopíruješ nejsnáz z Poznámkového bloku: Průzkumník → `apps-script` → pravé tlačítko na souboru
+> → Otevřít v programu → Poznámkový blok → Ctrl+A, Ctrl+C.
+
+## Co se děje (stručně)
+- **Apps Script** = JavaScript, který běží u Googlu a má přístup k tvé tabulce.
+- Skript „připíchnutý“ k tabulce (Rozšíření → Apps Script) vidí jen tuhle tabulku.
+- **Web app** = skript dostane vlastní internetovou adresu (URL). Appka na telefonu na ni posílá požadavky.
+- „Spustit jako: Já“ → skript sahá do tabulky s tvými právy. „Přístup: Kdokoli“ → appka nemusí
+  být přihlášená ke Googlu. Data proto chrání **token** (dlouhé tajné heslo), bez něj API nic nevrátí.
+
+## Část 1: Vložit kód (cca 5 min)
+1. Otevři tabulku **Habit tracker - TEST**.
+2. Menu **Rozšíření → Apps Script** (Extensions → Apps Script). Otevře se editor v nové záložce.
+3. Vlevo nahoře klikni na **Projekt bez názvu** (Untitled project) → přejmenuj na `Habit tracker API – TEST`.
+4. V seznamu souborů vlevo je `Kód.gs` (Code.gs):
+   - tři tečky u souboru → **Přejmenovat** (Rename) → `api` (přípona `.gs` se doplní sama)
+   - smaž celý obsah a vlož obsah souboru `apps-script\api.js`
+5. Vedle nadpisu **Soubory** klikni na **+** → **Skript** (Script) → název `listy` → vlož obsah `apps-script\listy.js`.
+6. Znovu **+** → **Skript** → `menu` → vlož obsah `apps-script\menu.js`.
+7. **Ctrl+S** (uložit). Nahoře nesmí svítit červená chyba.
+- `test-api.ps1` se do editoru **nekopíruje** (to je test pro PC).
+
+## Část 2: Vytvořit token (cca 3 min)
+1. Vrať se do záložky s tabulkou a stiskni **F5**. Po pár sekundách se v menu objeví **Habit tracker**.
+2. **Habit tracker → Nový token API…**
+3. Poprvé Google chce **autorizaci** (skript žádá o přístup k tabulce):
+   - **Pokračovat** (Continue) → vyber **soukromý** účet
+   - „Google tuto aplikaci neověřil“ → **Rozšířené** (Advanced) → **Přejít na Habit tracker API – TEST (nebezpečné)**
+     - Proč „nebezpečné“: skript není schválený Googlem, protože není veřejný. Je to tvůj vlastní kód, takže OK.
+   - **Povolit** (Allow)
+4. Pokud se po autorizaci nic nestalo, klikni na **Habit tracker → Nový token API…** znovu.
+5. **Ano** → okno s tokenem → klikni do pole, **Ctrl+C**.
+6. Token pošli Claudovi do chatu (jen testovací token pro testovací tabulku, pro ostrou bude jiný).
+- Token je uložený v editoru: **Nastavení projektu** (ozubené kolo) → **Vlastnosti skriptu** (Script Properties) → `API_TOKEN`.
+
+## Část 3: Nasadit jako web app (cca 3 min)
+1. V editoru Apps Script vpravo nahoře **Nasadit → Nové nasazení** (Deploy → New deployment).
+2. U „Vyberte typ“ (Select type) ozubené kolo → **Webová aplikace** (Web app).
+3. Vyplň:
+   | Pole | Hodnota |
+   |---|---|
+   | Popis (Description) | `v1` |
+   | Spustit jako (Execute as) | **Já** (Me, tvůj soukromý e-mail) |
+   | Kdo má přístup (Who has access) | **Kdokoli** (Anyone) |
+4. **Nasadit** (Deploy). Případně znovu autorizace jako v části 2.
+5. Zkopíruj **URL webové aplikace** (končí `/exec`).
+6. Kontrola: otevři URL v nové záložce → musí se ukázat `{"ok":true,"aplikace":"habit-tracker","verze":"1"}`.
+7. URL pošli Claudovi do chatu.
+
+## Část 4: Když se změní kód
+- Vlož nový kód do souborů v editoru, **Ctrl+S**.
+- **Nasadit → Spravovat nasazení** (Manage deployments) → tužka (upravit) → Verze: **Nová verze** (New version) → **Nasadit**.
+- URL zůstává stejná. (Pozor: **Nové nasazení** by vytvořilo novou URL a appka by musela dostat novou.)
+- Bez nové verze běží pořád starý kód, i když je v editoru uložený nový.
+
+## Část 5: Testy na PC (bez AI)
+1. Vytvoř soubor `%USERPROFILE%\.habit-tracker\test-api.json` (mimo složku projektu → nikdy neskončí na GitHubu):
+   ```json
+   { "url": "https://script.google.com/macros/s/…/exec", "token": "…" }
+   ```
+2. Spusť v PowerShellu ve složce projektu:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File ".\apps-script\test-api.ps1"
+   ```
+3. Zelené `OK` = prošlo, červené `CHYBA` = neprošlo (vypíše odpověď serveru).
+- Každý běh přidá do `Zaznamy` 3 testovací řádky (`apitest-…`). Na ostrou tabulku skript nepustí (kontroluje „TEST“ v názvu).
+
+## Bezpečnost
+- **URL + token = plný přístup k datům.** Nikam je nevkládej (GitHub, e-mail, sdílené dokumenty).
+- Únik tokenu → **Habit tracker → Nový token API…** (starý okamžitě přestane platit).
+- Ostrá tabulka (fáze 8) dostane vlastní kopii skriptu, vlastní nasazení a **nový** token.
+- Protokol běhů: editor Apps Script → **Spuštění** (Executions), tam jsou i nečekané chyby.

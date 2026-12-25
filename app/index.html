@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <!-- Na mobilu: šířka stránky = šířka displeje, bez zvětšování -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2f6f4f">
+  <title>Habit tracker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ===== Hlavička (vždy nahoře) ===== -->
+  <header class="hlavicka">
+    <div class="hlavicka-radek">
+      <h1>Habit tracker</h1>
+      <button id="tl-obnovit" class="tl-ikona" title="Načíst znovu ze Sheetu" aria-label="Načíst znovu">↻</button>
+      <button id="tl-nastaveni" class="tl-ikona" title="Nastavení" aria-label="Nastavení">⚙</button>
+    </div>
+    <!-- Název tabulky, se kterou appka mluví (pojistka TEST × ostrá) -->
+    <span id="nazev-tabulky" class="nazev-tabulky"></span>
+    <!-- Zápisy, které ještě nedorazily na server (odesílají se na pozadí) -->
+    <span id="stav-odesilani" class="stav-odesilani" hidden></span>
+  </header>
+
+  <!-- ===== Obrazovka „Den“: návyky pro zvolený den ===== -->
+  <main id="obrazovka-den">
+    <nav class="vyber-data">
+      <button id="tl-den-zpet" class="tl-sipka" aria-label="Předchozí den">◀</button>
+      <!-- Skutečný výběr data je skrytý <input type="date"> pod textem; klepnutím se otevře kalendář -->
+      <label class="datum">
+        <span id="text-datum"></span>
+        <input id="vstup-datum" type="date">
+      </label>
+      <button id="tl-den-vpred" class="tl-sipka" aria-label="Další den">▶</button>
+      <button id="tl-dnes" class="tl-dnes">Dnes</button>
+    </nav>
+
+    <!-- Sem app.js vykreslí skupiny a návyky -->
+    <div id="seznam-navyku"></div>
+  </main>
+
+  <!-- ===== Obrazovka „Nastavení“ ===== -->
+  <main id="obrazovka-nastaveni" hidden>
+    <h2>Nastavení</h2>
+    <p class="napoveda">
+      Adresu API a token najdeš v tabulce (menu <b>Habit tracker → Nový token API…</b>)
+      a v Apps Scriptu (Nasadit → Spravovat nasazení). Uloží se jen v tomto prohlížeči.
+    </p>
+    <label class="pole">
+      Adresa API (URL web appky)
+      <input id="vstup-url" type="url" autocomplete="off" spellcheck="false"
+             placeholder="https://script.google.com/macros/s/…/exec">
+    </label>
+    <label class="pole">
+      Token
+      <input id="vstup-token" type="password" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="tlacitka">
+      <button id="tl-ulozit-nastaveni" class="tl-hlavni">Uložit a ověřit</button>
+      <button id="tl-zpet" class="tl-vedlejsi">Zpět</button>
+    </div>
+    <div id="vysledek-nastaveni" class="vysledek"></div>
+  </main>
+
+  <!-- Krátké zprávy dole (uloženo, chyba…) -->
+  <div id="zprava" class="zprava" hidden></div>
+
+  <!-- Skripty: pořadí je důležité (app.js používá api.js a data.js) -->
+  <script src="api.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

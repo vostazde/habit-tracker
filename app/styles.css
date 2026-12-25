@@ -1,0 +1,192 @@
+/* Habit tracker – vzhled (mobil na prvním místě, Android Chrome)
+   Barvy jsou v proměnných (--…) nahoře → změna barvy na jednom místě. */
+
+:root {
+  --pozadi: #f4f5f2;
+  --karta: #ffffff;
+  --text: #1d2420;
+  --text-slaby: #66706a;
+  --okraj: #dde1dc;
+  --hlavni: #2f6f4f;          /* zelená appky */
+  --hlavni-text: #ffffff;
+  --splneno: #2e8b57;
+  --splneno-pozadi: #e6f4ea;
+  --nesplneno: #c0392b;
+  --nesplneno-pozadi: #fbeae8;
+  --test: #e67e22;
+  --polomer: 10px;
+}
+
+/* Tmavý režim telefonu → tmavé barvy */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pozadi: #151917;
+    --karta: #1f2522;
+    --text: #e6ebe7;
+    --text-slaby: #9aa49e;
+    --okraj: #333b37;
+    --hlavni: #4fa37a;
+    --splneno-pozadi: #1d3327;
+    --nesplneno-pozadi: #3a2321;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 17px;
+  background: var(--pozadi);
+  color: var(--text);
+  /* na širokém displeji (PC) nenechat appku roztáhnout přes celou obrazovku */
+  max-width: 560px;
+  margin: 0 auto;
+  padding-bottom: 80px;   /* místo pro zprávu dole */
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid var(--okraj);
+  background: var(--karta);
+  border-radius: var(--polomer);
+  min-height: 44px;        /* dost velké pro prst */
+  padding: 0 14px;
+}
+button:disabled { opacity: 0.4; cursor: default; }
+
+input {
+  font: inherit;
+  color: inherit;
+  background: var(--karta);
+  border: 1px solid var(--okraj);
+  border-radius: var(--polomer);
+  min-height: 44px;
+  padding: 0 12px;
+  width: 100%;
+}
+
+/* ----- Hlavička ----- */
+.hlavicka {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--hlavni);
+  color: var(--hlavni-text);
+  padding: 8px 12px;
+}
+.hlavicka-radek { display: flex; align-items: center; gap: 8px; }
+.hlavicka h1 { font-size: 20px; margin: 0; flex: 1; }
+.tl-ikona {
+  background: transparent; border: none; color: var(--hlavni-text);
+  font-size: 22px; min-width: 44px; padding: 0;
+}
+.nazev-tabulky { font-size: 13px; opacity: 0.85; }
+.nazev-tabulky.test {
+  display: inline-block; opacity: 1; margin-top: 2px;
+  background: var(--test); color: #fff; padding: 1px 8px; border-radius: 6px;
+}
+
+/* Během komunikace se serverem se ↻ točí (klepat na návyky jde dál) */
+.pracuji #tl-obnovit { animation: tocit 1s linear infinite; }
+@keyframes tocit { to { transform: rotate(360deg); } }
+
+/* Počet zápisů, které ještě nedorazily na server */
+.stav-odesilani {
+  display: inline-block; margin-left: 6px; margin-top: 2px;
+  font-size: 13px; padding: 1px 8px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.stav-odesilani.chyba { background: var(--nesplneno); color: #fff; }
+.stav-odesilani[hidden] { display: none; }
+
+/* ----- Výběr data ----- */
+.vyber-data {
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 12px;
+}
+.tl-sipka { min-width: 44px; padding: 0; }
+.datum {
+  flex: 1; position: relative;
+  text-align: center; font-weight: 600;
+  min-height: 44px; line-height: 44px;
+  background: var(--karta); border: 1px solid var(--okraj); border-radius: var(--polomer);
+}
+/* Skutečné pole s datem je průhledné přes celý text → klepnutí otevře kalendář */
+.datum input {
+  position: absolute; inset: 0; opacity: 0;
+  width: 100%; height: 100%; cursor: pointer;
+}
+.tl-dnes { padding: 0 10px; }
+
+/* ----- Skupiny a návyky ----- */
+.skupina { padding: 0 12px; margin-bottom: 14px; }
+.skupina h2 {
+  font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--text-slaby); margin: 8px 4px 6px;
+}
+.navyky { list-style: none; margin: 0; padding: 0; }
+.navyk {
+  background: var(--karta);
+  border: 1px solid var(--okraj);
+  border-left: 6px solid var(--okraj);   /* barevný proužek = splněno / nesplněno */
+  border-radius: var(--polomer);
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+.navyk.splneno { border-left-color: var(--splneno); background: var(--splneno-pozadi); }
+.navyk.nesplneno { border-left-color: var(--nesplneno); background: var(--nesplneno-pozadi); }
+
+.radek {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 12px; min-height: 56px; width: 100%;
+}
+.radek .nazev { flex: 1; text-align: left; }
+
+/* Stav: jedno zaškrtávací tlačítko – prázdné / zelená fajfka / červený křížek */
+.tl-zaskrt {
+  width: 44px; height: 44px; padding: 0;
+  border: 2px solid var(--text-slaby);
+  font-size: 26px; font-weight: 700; line-height: 1;
+  color: #fff;
+}
+.tl-zaskrt.ano { background: var(--splneno); border-color: var(--splneno); }
+.tl-zaskrt.ne { background: var(--nesplneno); border-color: var(--nesplneno); }
+
+/* Číslo: celý řádek je tlačítko */
+.radek-cislo { border: none; border-radius: 0; background: transparent; }
+.radek-cislo .hodnota { font-weight: 600; }
+.radek-cislo .sipka { color: var(--text-slaby); width: 16px; }
+
+/* Rozbalený detail číselného návyku */
+.detail { padding: 4px 12px 12px; border-top: 1px solid var(--okraj); }
+.zaznamy { list-style: none; margin: 6px 0; padding: 0; }
+.zaznamy li { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+.zaznamy .cas { color: var(--text-slaby); min-width: 48px; }
+.zaznamy .hodnota { flex: 1; }
+.tl-zrusit { min-width: 44px; padding: 0; font-size: 20px; color: var(--nesplneno); }
+.zadani { display: flex; gap: 8px; }
+.zadani input { flex: 1; }
+
+.napoveda { font-size: 14px; color: var(--text-slaby); margin: 6px 0; }
+.prazdne { text-align: center; color: var(--text-slaby); padding: 30px 16px; }
+
+/* ----- Nastavení ----- */
+#obrazovka-nastaveni { padding: 12px 16px; }
+#obrazovka-nastaveni h2 { margin-top: 4px; }
+.pole { display: block; margin: 14px 0; font-weight: 600; }
+.pole input { margin-top: 6px; font-weight: 400; }
+.tlacitka { display: flex; gap: 8px; }
+.tl-hlavni { background: var(--hlavni); color: var(--hlavni-text); border-color: transparent; font-weight: 600; }
+.vysledek { margin-top: 14px; }
+
+/* ----- Zpráva dole ----- */
+.zprava {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+  max-width: calc(100% - 24px); width: max-content;
+  background: #333; color: #fff;
+  padding: 10px 16px; border-radius: var(--polomer);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  z-index: 20;
+}
+.zprava.chyba { background: var(--nesplneno); }
