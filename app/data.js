@@ -1,8 +1,8 @@
 /**
  * Habit tracker – data appky a výpočty pro jeden den
  * ---------------------------------------------------
- * Fáze 3: data jsou jen v paměti (po zavření appky zmizí, při startu se načtou znovu).
- * Fáze 4: místo paměti IndexedDB (data přežijí i bez sítě) – výpočty zůstanou stejné.
+ * Data jsou v paměti (s nimi se počítá) a každá změna se navíc uloží do IndexedDB (db.js).
+ * Při startu se paměť naplní z IndexedDB → appka hned ukáže data, i bez sítě.
  *
  * Pojmy:
  *   návyk   = 1 řádek listu Navyky   { id, skupina, nazev, typ, jednotka, agregace_den, splneno_kdyz, … }
@@ -22,11 +22,64 @@ var Data = (function () {
   // Čekající = zapsané v appce, ale server je ještě nepotvrdil (odesílají se na pozadí).
   // Drží se zvlášť, aby "zaznamy" zůstaly přesnou kopií listu (kvůli přírůstkovému načítání).
   // Pro zobrazení se počítají obě skupiny dohromady → klepnutí se projeví hned.
-  // Fáze 4: čekající se budou ukládat do IndexedDB, aby přežily zavření appky i výpadek sítě.
   var cekajici = [];
 
   // Pomocný seznam zrušených id – počítá se znovu jen při změně záznamů
   var zrusenaId = null;
+
+
+  // =====================================================================
+  // Uložení do telefonu (IndexedDB přes db.js)
+  // =====================================================================
+
+  // Verze tvaru uložené kopie. Kdyby se v budoucnu tvar změnil, zvýší se
+  // a stará kopie se ignoruje (appka si stáhne vše znovu).
+  var FORMAT_KOPIE = 1;
+
+  // Co udělat, když se uložení nepovede (app.js sem dá zobrazení zprávy)
+  var priChybeUlozeni = function (chyba) { console.error(chyba); };
+
+  /**
+   * Uloží do IndexedDB čekající a (sKopii = true) i kopii listů.
+   * Kopie může být velká (tisíce záznamů), proto jen když se opravdu změnila;
+   * čekající jsou malé a ukládají se po každém klepnutí.
+   * Nečeká se na dokončení (trvá milisekundy) – appka mezitím normálně běží.
+   */
+  function uloz(sKopii) {
+    var hodnoty = { cekajici: cekajici };
+    if (sKopii) {
+      hodnoty.kopie = { format: FORMAT_KOPIE, tabulka: tabulka, navyky: navyky,
+                        nastaveni: nastaveni, zaznamy: zaznamy };
+    }
+    Db.uloz(hodnoty).catch(function (chyba) {
+      priChybeUlozeni(new Error('Nepodařilo se uložit data v telefonu: ' + chyba.message));
+    });
+  }
+
+  /**
+   * Při startu: naplní paměť z IndexedDB. Vrací true, když byla uložená kopie listů.
+   * Když IndexedDB nefunguje, vyhodí chybu – appka pak běží jen s pamětí (jako ve fázi 3).
+   */
+  async function obnovZUloziste() {
+    var kopie = await Db.nacti('kopie');
+    var ulozeneCekajici = await Db.nacti('cekajici');
+    if (Array.isArray(ulozeneCekajici)) cekajici = ulozeneCekajici;
+    if (kopie && kopie.format === FORMAT_KOPIE) {
+      tabulka = kopie.tabulka || '';
+      navyky = kopie.navyky || [];
+      nastaveni = kopie.nastaveni || {};
+      zaznamy = kopie.zaznamy || [];
+    }
+    zrusenaId = null;
+    return navyky.length > 0;
+  }
+
+  /** Zahodí čekající (při přepnutí na jinou tabulku patří k té staré). */
+  function zahodCekajici() {
+    cekajici = [];
+    zrusenaId = null;
+    uloz(false);
+  }
 
 
   // =====================================================================
@@ -54,12 +107,14 @@ var Data = (function () {
       cekajici = cekajici.filter(function (z) { return !naServeru.has(z.id); });
     }
     zrusenaId = null;
+    uloz(true);
   }
 
-  /** Nové záznamy z appky → mezi čekající (hned se započítají do zobrazení). */
+  /** Nové záznamy z appky → mezi čekající (hned se započítají do zobrazení i uloží). */
   function pridejCekajici(noveZaznamy) {
     cekajici = cekajici.concat(noveZaznamy);
     zrusenaId = null;
+    uloz(false);
   }
 
   /** Kopie seznamu čekajících (v pořadí, v jakém vznikly = v jakém se musí odeslat). */
@@ -81,6 +136,7 @@ var Data = (function () {
     zaznamy = zaznamy.concat(odeslane.filter(function (z) { return pridano.has(z.id); }));
     cekajici = cekajici.filter(function (z) { return !vyrizene.has(z.id); });
     zrusenaId = null;
+    uloz(true);
   }
 
   /** Záznamy ze Sheetu + čekající = vše, co má appka zobrazit. */
@@ -267,6 +323,9 @@ var Data = (function () {
 
 
   return {
+    obnovZUloziste: obnovZUloziste,
+    zahodCekajici: zahodCekajici,
+    nastavPriChybeUlozeni: function (fce) { priChybeUlozeni = fce; },
     prijmiNacteni: prijmiNacteni,
     pridejCekajici: pridejCekajici,
     dejCekajici: dejCekajici,

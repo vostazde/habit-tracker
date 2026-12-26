@@ -37,6 +37,18 @@ var Api = (function () {
 
 
   /**
+   * Chyba sítě (není spojení / server neodpověděl včas) – odliší se od chyb API (špatný token…)
+   * značkou chyba.sit = true. Appka pak jen ukáže „offline“ a zkusí to později, bez červené hlášky.
+   */
+  function chybaSite(puvodni) {
+    var chyba = new Error(puvodni.name === 'AbortError'
+      ? 'API neodpovědělo do 30 s.'
+      : 'Nepodařilo se spojit s API (síť nebo špatná adresa).');
+    chyba.sit = true;
+    return chyba;
+  }
+
+  /**
    * Pošle jeden požadavek na API a vrátí odpověď (objekt).
    * Když se něco pokazí (síť, špatný token…), vyhodí chybu s českou zprávou.
    *
@@ -48,18 +60,25 @@ var Api = (function () {
     var prerusit = new AbortController();
     var casovac = setTimeout(function () { prerusit.abort(); }, CASOVY_LIMIT_MS);
 
-    var odpoved;
+    var http, odpoved;
     try {
-      var http = await fetch(url, {
+      // 1) odeslat a počkat na odpověď – selže, když není síť (nebo vyprší čas)
+      http = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(telo),
         signal: prerusit.signal
       });
+    } catch (chyba) {
+      clearTimeout(casovac);
+      throw chybaSite(chyba);
+    }
+    try {
+      // 2) přečíst JSON – selže, když server poslal něco jiného (např. chybovou stránku)
       odpoved = await http.json();
     } catch (chyba) {
-      if (chyba.name === 'AbortError') throw new Error('API neodpovědělo do 30 s.');
-      throw new Error('Nepodařilo se spojit s API (síť nebo špatná adresa).');
+      if (chyba.name === 'AbortError') throw chybaSite(chyba);
+      throw new Error('API vrátilo nečitelnou odpověď (HTTP ' + http.status + ').');
     } finally {
       clearTimeout(casovac);
     }

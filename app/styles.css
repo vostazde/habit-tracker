@@ -100,6 +100,14 @@ input {
 .stav-odesilani.chyba { background: var(--nesplneno); color: #fff; }
 .stav-odesilani[hidden] { display: none; }
 
+/* Štítek „offline“ – nenápadný, bez sítě je to normální stav */
+.stav-site {
+  display: inline-block; margin-left: 6px; margin-top: 2px;
+  font-size: 13px; padding: 1px 8px; border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+.stav-site[hidden] { display: none; }
+
 /* ----- Výběr data ----- */
 .vyber-data {
   display: flex; align-items: center; gap: 6px;

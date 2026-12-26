@@ -141,8 +141,9 @@ Skóre skupiny = Σ vaha · Skóre návyku / Σ vaha     (přes návyky skupiny 
 Habit tracker/
   CLAUDE.md
   docs/          návrh, návody
-  app/           PWA (index.html, styles.css, app.js, db.js, sync.js, pravidla.js, sw.js, manifest.json)
+  app/           PWA (index.html, styles.css, api.js, db.js, data.js, app.js, sw.js, manifest.json, ikony/; fáze 5: pravidla.js)
   apps-script/   kód API pro Sheets
+  nastroje/      pomocné skripty (generování ikon)
 ```
 
 ## 5a. Appka – fáze 3 (online, rozhodnuto 2026-12-25)
@@ -162,6 +163,25 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | Načítání | start + ↻ = vše (`od` 0, předtím odeslat čekající); návrat do appky = přírůstkově; potvrzené (`pridano`) se přesunou z čekajících do kopie listu, při nesouhlasu `celkem` přírůstkové načtení; čekající, které už server má (ztracená odpověď), se po načtení vyřadí |
 | ID záznamu | `crypto.randomUUID()` (36 znaků, vyhovuje API) |
 | Kód | obyčejné `<script>` (bez modulů): `api.js`, `data.js`, `app.js`; data jen v paměti → fáze 4: kopie listu i čekající do IndexedDB (`Data` v `data.js`), odesílání `odesliCekajici()` v `app.js` + spouštění po obnovení sítě |
+
+## 5b. Appka – fáze 4 (offline + sync, rozhodnuto 2026-12-26)
+
+| Téma | Rozhodnuto |
+|---|---|
+| Lokální data | IndexedDB (`db.js`): kopie listů (návyky, nastavení, záznamy, název tabulky) + čekající zápisy; přežijí zavření appky i restart telefonu |
+| Start appky | hned vykreslit lokální data, zároveň přírůstkově stáhnout nové řádky (↻ se točí), po stažení překreslit; nic uloženého → stáhnout vše; ↻ = vždy stáhnout vše |
+| Klepání během točení ↻ | bezpečné: zápis jde mezi čekající a odešle se po stažení |
+| Zavření s neodeslanými | bez dotazu (čekající jsou uložené), dříve dotaz prohlížeče |
+| Offline | chyba sítě (`chyba.sit` v `api.js`: bez spojení / 30 s bez odpovědi) ≠ chyba API; offline = štítek „offline“, „neodesláno: N“ bez červené, bez hlášek (u ↻ krátká zpráva); telefon hlásí „bez sítě“ (`navigator.onLine`) → appka ani nezkouší |
+| Synchronizace (`synchronizuj()`) | odeslat čekající + přírůstkově dotáhnout; spouští ji návrat do appky, událost `online` a offline každých 60 s, dokud je appka na obrazovce (slabý signál / Wi-Fi bez internetu) |
+| Změna adresy API s neodeslanými | dotaz: neodeslané patří k předchozí tabulce → zahodit, nebo nechat starou adresu (ochrana TEST × ostrá) |
+| Nová verze appky | Service Worker ji stáhne na pozadí, použije se při dalším otevření |
+| Service Worker (`sw.js`) | schránka `ht-<verze>` s 11 soubory appky (seznam `SOUBORY`, nový soubor appky = přidat); instalace stáhne vše (`cache: 'reload'`, mimo HTTP mezipaměť), hned převezme (`skipWaiting`), staré schránky smaže; chybějící soubor se doplní ze sítě |
+| Verze | `VERZE = '__VERZE__'` v `sw.js`, workflow Pages ji při nasazení nahradí zkratkou commitu → každé nasazení = nová verze, nic ručně (rozhodl Claude 2026-12-26: ruční zvyšování se dá zapomenout) |
+| Strategie | GitHub Pages: nejdřív schránka (offline, rychlé); `localhost`: nejdřív síť, schránka jen bez serveru (vývoj bez zastaralých souborů) |
+| Zobrazení verze | Nastavení → „Verze appky v telefonu“ (název schránky) |
+| Instalace | `manifest.json`: `short_name` „HT“ (pod ikonou), `name` „Habit tracker“ (dialog instalace), `display: standalone` (bez adresního řádku), na výšku, zelená `#2f6f4f` (lišta + úvodní obrazovka) |
+| Ikony | bílá fajfka na zelené; `app/ikony/`: 192 a 512 px (zaoblený čtverec) + 512 px maskovací (Android ořízne do svého tvaru); generuje `nastroje/generuj-ikony.ps1` (System.Drawing, nic se neinstaluje) |
 
 ## 6. Fáze
 

@@ -42,10 +42,14 @@ jobs:
       - uses: actions/checkout@v7
       # 2. Připravit Pages (ověří, že jsou v nastavení repa zapnuté)
       - uses: actions/configure-pages@v6
-      # 3. Zabalit složku app/ – nic jiného se nezveřejní
+      # 3. Verze appky: v app/sw.js nahradit __VERZE__ zkratkou commitu (např. 8e42c28).
+      #    Změněný sw.js = signál pro telefon, že je nová verze (stáhne ji na pozadí).
+      - name: Doplnit verzi appky do sw.js
+        run: sed -i "s/__VERZE__/${GITHUB_SHA::7}/" app/sw.js
+      # 4. Zabalit složku app/ – nic jiného se nezveřejní
       - uses: actions/upload-pages-artifact@v5
         with:
           path: app
-      # 4. Zveřejnit
+      # 5. Zveřejnit
       - id: nasazeni
         uses: actions/deploy-pages@v5

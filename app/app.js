@@ -2,7 +2,8 @@
  * Habit tracker – obrazovky a ovládání
  * -------------------------------------
  * Používá:  Api  (api.js)  – volání serveru
- *           Data (data.js) – data v paměti + výpočty denního stavu
+ *           Data (data.js) – data v paměti + výpočty denního stavu (ukládá je přes db.js)
+ *           Db   (db.js)   – trvalé úložiště v telefonu (IndexedDB)
  *
  * Princip: kdykoli se něco změní (jiný den, nový záznam, načtení), zavolá se
  * vykresliDen(), která celý seznam návyků postaví znovu podle aktuálních dat.
@@ -13,8 +14,13 @@
 var stav = {
   den: dnes(),        // zvolený den "RRRR-MM-DD"
   rozbaleny: null,    // id číselného návyku s rozbaleným detailem (nebo null)
-  pracuji: false      // právě běží požadavek na server (odesílání / načítání) → další počká
+  pracuji: false,     // právě běží požadavek na server (odesílání / načítání) → další počká
+  offline: !navigator.onLine   // bez spojení se serverem (telefon bez sítě, nebo poslední pokus selhal)
 };
+
+// Jak často zkoušet spojení znovu, když jsme offline, ale telefon tvrdí, že síť má
+// (slabý signál, Wi-Fi bez internetu – tehdy prohlížeč žádnou událost „online“ nepošle)
+var OPAKOVAT_OFFLINE_MS = 60000;
 
 // Zkratka: najdi prvek stránky podle id
 function $(id) { return document.getElementById(id); }
@@ -134,14 +140,21 @@ function nastavPraci(ano) {
   document.body.classList.toggle('pracuji', ano);
 }
 
+/** Přepne stav offline/online a překreslí hlavičku (štítek „offline“). */
+function nastavOffline(ano) {
+  if (stav.offline === ano) return;
+  stav.offline = ano;
+  vykresliHlavicku();
+}
+
 
 // =====================================================================
 // Načtení dat ze serveru
 // =====================================================================
 
 /**
- * vse = true  → stáhnout všechno znovu (start appky, tlačítko ↻)
- * vse = false → jen nové záznamy od posledního načtení (přírůstkově)
+ * vse = true  → stáhnout všechno znovu (tlačítko ↻, první spuštění bez uložených dat)
+ * vse = false → jen nové záznamy od posledního načtení (přírůstkově; start, návrat do appky)
  */
 async function nactiData(vse) {
   var od = 0, posledniId = '';
@@ -151,16 +164,30 @@ async function nactiData(vse) {
     posledniId = p.posledniId;
   }
   var odpoved = await Api.nacti(od, posledniId);
+  nastavOffline(false);          // server odpověděl → spojení je
   Data.prijmiNacteni(odpoved);
   vykresliHlavicku();
 }
 
 /**
- * Načte data s indikací práce a chybovou zprávou (pro start a tlačítko ↻).
+ * Načte data s indikací práce (točící se ↻) a chybovou zprávou (pro start a tlačítko ↻).
  * Nejdřív odešle čekající zápisy, ať je Sheet aktuální.
+ * Klepat během načítání jde: zápis se hned uloží mezi čekající a odešle se po načtení.
+ * Bez sítě: jen štítek „offline“ (u ↻ krátká zpráva), data se dotáhnou po připojení.
  */
 async function nactiAZobraz(vse) {
-  await odesliCekajici();
+  var zpravaOffline = 'Offline – data se stáhnou po připojení.';
+  if (!navigator.onLine) {
+    nastavOffline(true);
+    if (vse) ukazZpravu(zpravaOffline);
+    vykresliDen();
+    return;
+  }
+  var odeslano = await odesliCekajici();
+  if (odeslano === false) {        // odeslání selhalo kvůli síti → načítat nemá smysl
+    if (vse) ukazZpravu(zpravaOffline);
+    return;
+  }
   if (stav.pracuji) {
     ukazZpravu('Právě probíhá komunikace se serverem, zkus to za chvíli.', true);
     return;
@@ -170,8 +197,13 @@ async function nactiAZobraz(vse) {
     await nactiData(vse);
     if (vse) ukazZpravu('Načteno: ' + Data.pocetZaznamu() + ' záznamů');
   } catch (chyba) {
-    ukazZpravu(chyba.message, true);
-    if (chyba.kod === 'spatny_token') ukazNastaveni();
+    if (chyba.sit) {
+      nastavOffline(true);
+      if (vse) ukazZpravu(zpravaOffline);
+    } else {
+      ukazZpravu(chyba.message, true);
+      if (chyba.kod === 'spatny_token') ukazNastaveni();
+    }
   } finally {
     nastavPraci(false);
     vykresliHlavicku();
@@ -201,17 +233,24 @@ function zapis(noveZaznamy) {
  * Odešle čekající záznamy na server. Najednou běží vždy jen jedno odesílání
  * a záznamy jdou v pořadí, v jakém vznikly (rušicí záznam musí dorazit až po rušeném).
  * Co přibude během odesílání, pošle se v dalším kole smyčky.
- * Fáze 4: totéž, jen čekající budou v IndexedDB a odesílání se spustí i po obnovení sítě.
+ * Čekající jsou uložené v telefonu (IndexedDB) → nic se neztratí ani po zavření appky.
+ * Vrací false, když odeslání selhalo kvůli síti (jinak true / nic).
  */
 async function odesliCekajici() {
   if (stav.pracuji) return;                       // už se odesílá / načítá → vezme to to kolo
   if (Data.dejCekajici().length === 0) return;
+  if (!navigator.onLine) {                        // telefon ví, že síť nemá → ani nezkoušet
+    nastavOffline(true);
+    return false;
+  }
+  var vysledek = true;
   nastavPraci(true);
   vykresliHlavicku();
   try {
     while (Data.dejCekajici().length > 0) {
       var davka = Data.dejCekajici().slice(0, 500);   // API bere max. 500 záznamů najednou
       var odpoved = await Api.zapis(davka);
+      nastavOffline(false);                       // server odpověděl → spojení je
       Data.zpracujOdeslani(davka, odpoved);
 
       // Server má jiný počet řádků než naše kopie → zapisoval i někdo jiný (jiné zařízení),
@@ -225,14 +264,51 @@ async function odesliCekajici() {
       }
     }
   } catch (chyba) {
-    // Záznamy zůstanou mezi čekajícími a odešlou se při dalším zápisu nebo ↻
-    ukazZpravu('Neodesláno (' + Data.dejCekajici().length + '): ' + chyba.message +
-      ' Zkusím znovu při dalším zápisu nebo ↻.', true);
+    // Záznamy zůstanou mezi čekajícími a odešlou se později (viz synchronizuj)
+    if (chyba.sit) {
+      nastavOffline(true);   // bez sítě je to normální stav → jen štítek „offline“, žádná červená zpráva
+      vysledek = false;
+    } else {
+      ukazZpravu('Neodesláno (' + Data.dejCekajici().length + '): ' + chyba.message +
+        ' Zkusím znovu při dalším zápisu nebo ↻.', true);
+    }
   } finally {
     nastavPraci(false);
     vykresliHlavicku();
     vykresliDen();
   }
+  return vysledek;
+}
+
+/**
+ * Tichá synchronizace na pozadí: odeslat čekající a dotáhnout nové záznamy (přírůstkově).
+ * Spouští se po návratu do appky, po obnovení sítě a (offline) pravidelně každou minutu.
+ * Chyby se nehlásí – zkusí se příště; stav ukazuje štítek „offline“ a „neodesláno: N“.
+ */
+async function synchronizuj() {
+  if (!Api.jeNastaveno()) return;
+  if (!navigator.onLine) {
+    nastavOffline(true);
+    return;
+  }
+  if (!Data.maData()) {              // ještě nic staženo (první spuštění bez sítě) → stáhnout vše
+    nactiAZobraz(true);
+    return;
+  }
+  var odeslano = await odesliCekajici();
+  if (odeslano === false || stav.pracuji) return;
+  // (nastavPraci: načítání a odesílání nesmí běžet současně, jinak by se záznam do kopie dostal dvakrát)
+  nastavPraci(true);
+  try {
+    await nactiData(false);
+  } catch (chyba) {
+    if (chyba.sit) nastavOffline(true);   // jiné chyby taky tiše – zkusí se příště
+  } finally {
+    nastavPraci(false);
+    vykresliHlavicku();
+    vykresliDen();
+  }
+  odesliCekajici();   // co se mezitím naklikalo
 }
 
 /**
@@ -280,12 +356,16 @@ function vykresliHlavicku() {
   // Testovací tabulka oranžově, ať je hned vidět, kam se zapisuje
   prvek.classList.toggle('test', /test/i.test(nazev));
 
-  // Kolik zápisů ještě nedorazilo na server
+  // Bez spojení se serverem
+  $('stav-site').hidden = !stav.offline;
+
+  // Kolik zápisů ještě nedorazilo na server.
+  // Červeně jen online (něco je špatně); offline je čekání normální → nenápadně.
   var pocet = Data.dejCekajici().length;
   var cekani = $('stav-odesilani');
   cekani.hidden = pocet === 0;
   cekani.textContent = stav.pracuji ? 'odesílám ' + pocet + '…' : 'neodesláno: ' + pocet;
-  cekani.classList.toggle('chyba', !stav.pracuji);
+  cekani.classList.toggle('chyba', !stav.pracuji && !stav.offline);
 }
 
 function vykresliDen() {
@@ -310,7 +390,9 @@ function vykresliDen() {
 
   if (!Data.maData()) {
     seznam.append(el('p', { className: 'prazdne' },
-      Api.jeNastaveno() ? 'Načítám…' : 'Nejdřív zadej adresu API a token v Nastavení (⚙).'));
+      !Api.jeNastaveno() ? 'Nejdřív zadej adresu API a token v Nastavení (⚙).'
+      : stav.offline ? 'Offline – data se stáhnou po připojení.'
+      : 'Načítám…'));
     return;
   }
 
@@ -449,6 +531,21 @@ function ukazNastaveni() {
   $('vysledek-nastaveni').textContent = '';
   $('obrazovka-den').hidden = true;
   $('obrazovka-nastaveni').hidden = false;
+  ukazVerzi();
+}
+
+/**
+ * Verze appky uložená v telefonu = název schránky Service Workeru ("ht-8e42c28" → "8e42c28").
+ * Po nasazení nové verze se tu objeví nová zkratka; appka ji použije při dalším otevření.
+ */
+async function ukazVerzi() {
+  var text = 'není uložená (appka offline nepůjde)';
+  try {
+    var nazvy = window.caches ? await caches.keys() : [];
+    var nazev = nazvy.filter(function (n) { return n.indexOf('ht-') === 0; }).pop();
+    if (nazev) text = nazev === 'ht-__VERZE__' ? 'vývojová (PC)' : nazev.slice(3);
+  } catch (chyba) { /* jen informativní */ }
+  $('verze-appky').textContent = 'Verze appky v telefonu: ' + text;
 }
 
 function ukazDen() {
@@ -468,10 +565,25 @@ async function ulozNastaveni() {
     return;
   }
   if (stav.pracuji) return;
+
+  // Jiná adresa = jiná tabulka (např. TEST → ostrá). Neodeslané zápisy patří k té staré
+  // a do nové se dostat nesmí → zahodit, nebo nic neměnit.
+  var zmenaAdresy = url !== Api.nactiNastaveni().url;
+  var pocetCekajicich = Data.dejCekajici().length;
+  if (zmenaAdresy && pocetCekajicich > 0) {
+    var zahodit = confirm('Neodeslané zápisy pro předchozí adresu API: ' + pocetCekajicich + '. ' +
+      'Po změně adresy se zahodí (do nové tabulky se nepošlou). Pokračovat?');
+    if (!zahodit) {
+      vysledek.textContent = 'Nic nezměněno.';
+      return;
+    }
+  }
+
   nastavPraci(true);
   vysledek.textContent = 'Ověřuji…';
   try {
     await Api.ping(url);                // 1) běží API na té adrese?
+    if (zmenaAdresy) Data.zahodCekajici();
     Api.ulozNastaveni(url, token);
     await nactiData(true);              // 2) sedí token? (zároveň načte data)
     vysledek.textContent = '✓ Spojeno: ' + Data.tabulka() + ' (' +
@@ -506,37 +618,62 @@ $('tl-zpet').onclick = ukazDen;
 $('tl-ulozit-nastaveni').onclick = ulozNastaveni;
 
 // Návrat do appky (přepnutí z jiné aplikace) → odeslat čekající a dotáhnout nové záznamy
-// (nastavPraci: načítání a odesílání nesmí běžet současně, jinak by se záznam do kopie dostal dvakrát)
-document.addEventListener('visibilitychange', async function () {
-  if (document.visibilityState !== 'visible' || !Data.maData()) return;
-  await odesliCekajici();
-  if (stav.pracuji) return;
-  nastavPraci(true);
-  try {
-    await nactiData(false);
-  } catch (chyba) {
-    // bez sítě nevadí, zkusí se příště
-  } finally {
-    nastavPraci(false);
-    vykresliHlavicku();
-    vykresliDen();
-  }
-  odesliCekajici();   // co se mezitím naklikalo
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') synchronizuj();
 });
 
-// Zavření / obnovení stránky s neodeslanými zápisy → prohlížeč se zeptá, jestli opravdu odejít
-// (fáze 3 drží čekající jen v paměti; fáze 4 je uloží do IndexedDB)
-window.addEventListener('beforeunload', function (e) {
-  if (Data.dejCekajici().length > 0) {
-    e.preventDefault();
-    e.returnValue = '';
-  }
-});
+// Telefon hlásí změnu sítě: síť je zpět → synchronizovat; síť zmizela → štítek „offline“
+window.addEventListener('online', synchronizuj);
+window.addEventListener('offline', function () { nastavOffline(true); });
 
-// První spuštění
-if (Api.jeNastaveno()) {
-  vykresliDen();
-  nactiAZobraz(true);
-} else {
-  ukazNastaveni();
+// Pojistka pro slabý signál / Wi-Fi bez internetu: offline a appka na obrazovce → zkusit každou minutu
+setInterval(function () {
+  if (stav.offline && navigator.onLine && document.visibilityState === 'visible') synchronizuj();
+}, OPAKOVAT_OFFLINE_MS);
+
+// (Dotaz při zavření s neodeslanými zápisy už není potřeba – čekající jsou uložené v telefonu.)
+
+// Když se nepovede uložit do telefonu, ukázat to (appka dál běží, jen data přežijí jen do zavření)
+Data.nastavPriChybeUlozeni(function (chyba) { ukazZpravu(chyba.message, true); });
+
+/**
+ * Service Worker (sw.js) uloží soubory appky do telefonu → appka se otevře i bez sítě.
+ * Prohlížeč ho při každém otevření appky zkontroluje a novou verzi stáhne sám (viz sw.js).
+ */
+function registrujServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;   // starý prohlížeč → appka jen online
+  navigator.serviceWorker.register('sw.js').catch(function (chyba) {
+    console.error('Service Worker se nepodařilo zaregistrovat:', chyba);
+  });
+  // Při prvním otevření se soubory ukládají až chvíli po startu → verzi v Nastavení pak obnovit
+  navigator.serviceWorker.ready.then(function () {
+    if (!$('obrazovka-nastaveni').hidden) ukazVerzi();
+  });
 }
+
+/**
+ * Spuštění appky:
+ *  1) z telefonu (IndexedDB) načíst poslední kopii dat a hned ji ukázat,
+ *  2) zároveň ze serveru stáhnout jen nové záznamy (↻ se točí), pak překreslit.
+ * Bez uložených dat (první spuštění) se stáhne vše.
+ */
+async function start() {
+  var mameKopii = false;
+  try {
+    mameKopii = await Data.obnovZUloziste();
+  } catch (chyba) {
+    ukazZpravu('Data v telefonu nejdou načíst (' + chyba.message + '), stahuji ze serveru.', true);
+  }
+  Db.pozadejOTrvalost().catch(function () { /* jen informativní */ });
+  registrujServiceWorker();
+
+  if (!Api.jeNastaveno()) {
+    ukazNastaveni();
+    return;
+  }
+  vykresliHlavicku();
+  vykresliDen();
+  nactiAZobraz(!mameKopii);
+}
+
+start();

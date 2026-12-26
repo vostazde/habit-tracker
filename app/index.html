@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#2f6f4f">
   <title>Habit tracker</title>
+  <!-- Manifest = popis appky pro instalaci na plochu (název „HT“, ikony, barvy) -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="ikony/ikona-192.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,6 +22,8 @@
     </div>
     <!-- Název tabulky, se kterou appka mluví (pojistka TEST × ostrá) -->
     <span id="nazev-tabulky" class="nazev-tabulky"></span>
+    <!-- Bez spojení se serverem (zápisy se ukládají v telefonu a odešlou se po připojení) -->
+    <span id="stav-site" class="stav-site" hidden>offline</span>
     <!-- Zápisy, které ještě nedorazily na server (odesílají se na pozadí) -->
     <span id="stav-odesilani" class="stav-odesilani" hidden></span>
   </header>
@@ -61,13 +66,16 @@
       <button id="tl-zpet" class="tl-vedlejsi">Zpět</button>
     </div>
     <div id="vysledek-nastaveni" class="vysledek"></div>
+    <!-- Verze appky uložená v telefonu (pro kontrolu, že se nová verze stáhla) -->
+    <p id="verze-appky" class="napoveda"></p>
   </main>
 
   <!-- Krátké zprávy dole (uloženo, chyba…) -->
   <div id="zprava" class="zprava" hidden></div>
 
-  <!-- Skripty: pořadí je důležité (app.js používá api.js a data.js) -->
+  <!-- Skripty: pořadí je důležité (data.js používá db.js, app.js používá všechny) -->
   <script src="api.js"></script>
+  <script src="db.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

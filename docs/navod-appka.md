@@ -1,6 +1,7 @@
-# Návod: spuštění appky na PC (fáze 3)
+# Návod: appka – spuštění na PC a ovládání
 
-> Platí, dokud appka není na GitHub Pages. Appka zatím běží jen na tomto PC a jen online.
+> Online verze: https://vostazde.github.io/habit-tracker/ (nasazuje se sama po pushi změn v `app/`).
+> Lokální spuštění na PC slouží k vývoji a testům.
 
 ## Proč lokální server (a ne dvojklik na `index.html`)
 - Stránka otevřená ze souboru (`file://…`) nemá v prohlížeči plná práva:
@@ -37,11 +38,41 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | Zrušit číslo | v rozbaleném detailu × u záznamu |
 | Načíst znovu | ↻ vpravo nahoře (stáhne vše ze Sheetu) |
 
+- Start appky: hned ukáže data uložená v prohlížeči a zároveň stáhne ze Sheetu jen nové řádky.
+  Dokud se ↻ točí, appka komunikuje se serverem; po dokončení se obrazovka překreslí.
+  Klepat během točení jde – zápis se uloží a odešle po dokončení.
 - Klepnutí se projeví hned; na server se zápisy posílají na pozadí, postupně a ve správném pořadí.
   V hlavičce je mezitím „odesílám N…“; když se odeslat nepovede, červené „neodesláno: N“
-  → zkusí se znovu při dalším zápisu, při ↻ nebo návratu do appky.
-- Neodeslané zápisy jsou zatím jen v paměti: zavření stránky s nimi prohlížeč nejdřív odsouhlasí
-  (jinak by se ztratily). Trvalé uložení offline = fáze 4.
+  → zkusí se znovu při dalším zápisu, při ↻, návratu do appky nebo dalším spuštění.
+- Bez sítě: v hlavičce štítek „offline“, „neodesláno: N“ nenápadně (ne červeně), žádné chybové hlášky.
+  Po obnovení sítě se zápisy odešlou a data dotáhnou samy. Při slabém signálu (telefon síť hlásí,
+  ale server nedostupný) to appka zkouší každou minutu, dokud je na obrazovce.
+- Červené „neodesláno: N“ / červená zpráva = server odpověděl chybou (např. token) → nutno řešit.
+- Data i neodeslané zápisy jsou uložené v prohlížeči (IndexedDB), přežijí zavření appky.
+  Smaže je jen „Vymazat data webu“ v Chrome – neodeslané zápisy by se tím ztratily.
+- `localhost:8000` a online verze (`vostazde.github.io`) mají každá vlastní uložená data i token.
+
+## Instalace na plochu (Android, Chrome)
+1. V Chrome otevřít https://vostazde.github.io/habit-tracker/ (a zadat adresu API + token, pokud tam ještě nejsou).
+2. Menu ⋮ → **Přidat na plochu** / **Nainstalovat aplikaci** (případně nabídne Chrome sám) → Instalovat.
+3. Na ploše ikona **HT** (bílá fajfka na zelené). Otevře se v samostatném okně bez adresního řádku.
+- Data i token jsou stejné jako v záložce Chrome (stejná adresa = stejné úložiště).
+- Odinstalace: podržet ikonu → Odinstalovat. Data v Chrome zůstanou, dokud se nevymažou data webu.
+- Ikony se generují skriptem (změna barvy/tvaru → upravit a spustit, pak commit + push):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File nastroje\generuj-ikony.ps1
+  ```
+
+## Offline otevření a nové verze (Service Worker, `sw.js`)
+- Při prvním otevření se soubory appky uloží do prohlížeče → příště se appka otevře i bez sítě.
+- **Online verze:** soubory se berou vždy z uložené kopie (rychlé, offline).
+  Po nasazení nové verze: 1. otevření appky ji na pozadí stáhne (běží ještě stará),
+  **2. otevření** už je nová. Na Androidu „zavřít“ = odsunout appku z přehledu spuštěných aplikací.
+- Číslo verze: ⚙ Nastavení → dole „Verze appky v telefonu“ = zkratka commitu (doplní ji GitHub při nasazení).
+  Na PC (`localhost`) je tam „vývojová (PC)“.
+- **Na PC (`localhost`):** soubory se berou vždy ze serveru (změny kódu se projeví hned);
+  z uložené kopie jen když server neběží → offline test = zavřít černé okno a obnovit stránku.
+- Změna adresy API v Nastavení s neodeslanými zápisy → dotaz; zápisy se zahodí (patří k předchozí tabulce).
 - Barva: zelená = den splněný, červená = nesplněný (podle `splneno_kdyz`, stav ✓ = splněno);
   bez barvy = nevyplněno nebo návyk bez cíle (např. Voda). Jen za 1 den – klouzavé okno a skóre jsou fáze 5.
 - Zobrazí se jen návyky platné ve zvolený den (`platny_od` ≤ den ≤ `platny_do`).
@@ -58,7 +89,9 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | „Chybí nebo nesedí token.“ | token v Nastavení neodpovídá tokenu v tabulce |
 | Prohlížeč „Nelze se připojit k localhost“ | neběží server (černé okno zavřené) → znovu `spustit-appku.cmd` |
 | Okno `.cmd` hned zmizí / „port je obsazen“ | server už běží v jiném okně (nebo ho drží Claude) → použij ten |
-| Změna kódu se neprojeví | Ctrl+F5 (načíst bez mezipaměti) |
+| Změna kódu se neprojeví (PC) | Ctrl+F5 (načíst bez mezipaměti) |
+| Nová verze se v telefonu neprojeví | appku zavřít a otevřít 2× (viz výše); kontrola: verze v Nastavení = poslední commit |
+| Appka se offline neotevře | ještě nebyla otevřená online (soubory nejsou uložené), nebo vymazaná data webu |
 
 ## Struktura kódu (`app/`)
 | Soubor | Co dělá |
@@ -66,5 +99,9 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | `index.html` | kostra stránky (hlavička, obrazovky Den a Nastavení) |
 | `styles.css` | vzhled; barvy v proměnných nahoře, tmavý režim telefonu |
 | `api.js` | volání API (`ping` / `nacti` / `zapis`), uložení adresy a tokenu |
-| `data.js` | data v paměti + výpočet denního stavu (rušení, agregace, splnění) |
+| `db.js` | trvalé úložiště v prohlížeči (IndexedDB): klíč → hodnota (`kopie`, `cekajici`) |
+| `sw.js` | Service Worker: uložení souborů appky (offline otevření), nové verze; `VERZE` doplní workflow; nový soubor appky přidat do `SOUBORY` |
+| `manifest.json` | popis pro instalaci na plochu: název „HT“, ikony, barvy, samostatné okno |
+| `ikony/` | ikony appky (generuje `nastroje/generuj-ikony.ps1`) |
+| `data.js` | data v paměti (ukládá je přes `db.js`) + výpočet denního stavu (rušení, agregace, splnění) |
 | `app.js` | vykreslení obrazovek, klepání, zápis |
