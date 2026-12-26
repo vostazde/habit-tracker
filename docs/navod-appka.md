@@ -92,6 +92,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | Změna kódu se neprojeví (PC) | Ctrl+F5 (načíst bez mezipaměti) |
 | Nová verze se v telefonu neprojeví | appku zavřít a otevřít 2× (viz výše); kontrola: verze v Nastavení = poslední commit |
 | Appka se offline neotevře | ještě nebyla otevřená online (soubory nejsou uložené), nebo vymazaná data webu |
+| Verze v Nastavení „není uložená“ v prohlížeči Clauda (github.io) | vestavěný prohlížeč Clauda Service Worker na externí stránce nezaregistruje (na `localhost` ano); v Chrome v mobilu funguje (ověřeno 2026-12-26) |
 
 ## Struktura kódu (`app/`)
 | Soubor | Co dělá |

@@ -191,7 +191,7 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | 1 | Sheets | listy `Nastaveni`, `Navyky`, `Zaznamy` s testovacími daty |
 | 2 | Apps Script API | čtení návyků/záznamů, zápis záznamů, token – **hotovo 2026-12-25** |
 | 3 | Appka online | návyky po skupinách pro zvolený den, zápis, výběr data – **hotovo 2026-12-25** (kap. 5a) |
-| 4 | Offline + sync | IndexedDB, fronta, Service Worker, instalace na plochu |
+| 4 | Offline + sync | IndexedDB, fronta, Service Worker, instalace na plochu – **hotovo 2026-12-26** (kap. 5b) |
 | 5 | Pravidla + skóre | `pravidla.js`, list `Denni` |
 | 6 | Dashboard Sheets | obsah se upřesní |
 | 7 | Mini dashboard v appce | obsah se upřesní |
