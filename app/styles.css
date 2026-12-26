@@ -128,34 +128,47 @@ input {
 .tl-dnes { padding: 0 10px; }
 
 /* ----- Skupiny a návyky ----- */
-.skupina { padding: 0 12px; margin-bottom: 14px; }
+.skupina { padding: 0 12px; margin-bottom: 8px; }
 .skupina h2 {
-  font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em;
-  color: var(--text-slaby); margin: 8px 4px 6px;
+  font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--text-slaby); margin: 6px 4px 3px;
+  display: flex; justify-content: space-between;   /* název vlevo, plnění skupiny vpravo */
 }
+.skupina h2 .plneni { margin-left: 0; font-size: 13px; }
+
+/* Aktuální plnění v % – malým písmem vedle názvu (bez barvy, barva řádku patří dni) */
+.plneni {
+  margin-left: 8px; font-size: 14px; font-weight: 400;
+  color: var(--text-slaby); white-space: nowrap;
+}
+.plneni.chyba { color: var(--test); }
+.mimo-plan { margin-left: 8px; font-size: 12px; color: var(--text-slaby); white-space: nowrap; }
 .navyky { list-style: none; margin: 0; padding: 0; }
 .navyk {
   background: var(--karta);
   border: 1px solid var(--okraj);
   border-left: 6px solid var(--okraj);   /* barevný proužek = splněno / nesplněno */
   border-radius: var(--polomer);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   overflow: hidden;
 }
 .navyk.splneno { border-left-color: var(--splneno); background: var(--splneno-pozadi); }
 .navyk.nesplneno { border-left-color: var(--nesplneno); background: var(--nesplneno-pozadi); }
+/* Neplánovaný den (pravidlo dny_v_tydnu): šedě, zapsat jde dál */
+.navyk.neplanovany { opacity: 0.55; border-style: dashed; }
 
+/* Kompaktní řádek (2026-12-26: dříve 56 px). Tlačítko 40 px je pro prst ještě v pohodě. */
 .radek {
   display: flex; align-items: center; gap: 8px;
-  padding: 6px 8px 6px 12px; min-height: 56px; width: 100%;
+  padding: 2px 6px 2px 12px; min-height: 44px; width: 100%;
 }
 .radek .nazev { flex: 1; text-align: left; }
 
 /* Stav: jedno zaškrtávací tlačítko – prázdné / zelená fajfka / červený křížek */
 .tl-zaskrt {
-  width: 44px; height: 44px; padding: 0;
+  width: 40px; height: 40px; min-height: 40px; padding: 0;
   border: 2px solid var(--text-slaby);
-  font-size: 26px; font-weight: 700; line-height: 1;
+  font-size: 22px; font-weight: 700; line-height: 1;
   color: #fff;
 }
 .tl-zaskrt.ano { background: var(--splneno); border-color: var(--splneno); }

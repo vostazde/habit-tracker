@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testy pravidel – Habit tracker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; }
+    #souhrn { font-size: 1.3rem; font-weight: bold; margin-bottom: 1rem; }
+    .ok { color: #2f6f4f; }
+    .chyba { color: #b3261e; }
+    table { border-collapse: collapse; font-size: 0.9rem; }
+    td, th { border: 1px solid #ccc; padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
+    tr.chyba td { background: #fde7e7; }
+    h2 { font-size: 1rem; margin: 1.2rem 0 0.3rem; }
+  </style>
+</head>
+<body>
+  <h1>Testy pravidel (app/pravidla.js)</h1>
+  <p>Vymyšlená data, výsledky spočítané ručně. Otevírat přes <code>testy\spustit-testy.cmd</code>.</p>
+  <div id="souhrn">Běží…</div>
+  <div id="vysledky"></div>
+
+  <script src="../app/pravidla.js"></script>
+  <script src="pravidla-testy.js"></script>
+</body>
+</html>

@@ -2,11 +2,17 @@
  * Habit tracker – menu v tabulce
  * ------------------------------
  * onOpen() spustí Google automaticky při otevření tabulky a přidá menu „Habit tracker“.
+ * Přepočet a noční spouštěč: prepocet.js.
  */
 
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Habit tracker')
+    .addItem('Přepočítat Denni a Tydny', 'prepocitejZMenu')
+    .addSeparator()
+    .addItem('Zapnout noční přepočet', 'zapniNocniPrepocet')
+    .addItem('Vypnout noční přepočet', 'vypniNocniPrepocet')
+    .addSeparator()
     .addItem('Nový token API…', 'novyToken')
     .addToUi();
 }

@@ -60,6 +60,12 @@ Write-Host "`n1) Ping a ochrana tokenem"
 $r = [Text.Encoding]::UTF8.GetString((Invoke-WebRequest -Uri $cfg.url -UseBasicParsing).RawContentStream.ToArray()) | ConvertFrom-Json
 Test-Podminka 'GET ping (bez tokenu)' ($r.ok -eq $true -and $r.aplikace -eq 'habit-tracker') $r
 
+# Verze pravidel: Apps Script (soubor "pravidla") musí mít stejnou verzi jako app/pravidla.js v repu.
+# Nesedí → změna pravidla.js se nezkopírovala do Apps Scriptu (nebo chybí nové nasazení).
+$souborPravidel = Join-Path $PSScriptRoot '..\app\pravidla.js'
+$verzeVRepu = [int]([regex]::Match((Get-Content $souborPravidel -Raw -Encoding UTF8), 'var PRAVIDLA_VERZE = (\d+);').Groups[1].Value)
+Test-Podminka "verze pravidel: Apps Script $($r.pravidla_verze) = repo $verzeVRepu" ($r.pravidla_verze -eq $verzeVRepu) $r
+
 $r = Send-Api @{ akce = 'nacti' }
 Test-Podminka 'chybějící token → spatny_token' ($r.ok -eq $false -and $r.chyba -eq 'spatny_token' -and $null -eq $r.navyky) $r
 
@@ -89,7 +95,8 @@ $posledni0 = $r.zaznamy[-1].id
 Test-Podminka "nacti od 0: tabulka '$($r.tabulka)'" $true $r
 Test-Podminka "nacti od 0: $($r.navyky.Count) návyků, má id/nazev/typ" ($r.navyky.Count -gt 0 -and $r.navyky[0].id -and $r.navyky[0].nazev -and $r.navyky[0].typ) $r.navyky[0]
 Test-Podminka "nacti od 0: platny_od je text RRRR-MM-DD ($($r.navyky[0].platny_od))" ($r.navyky[0].platny_od -match '^\d{4}-\d{2}-\d{2}$') $r.navyky[0]
-Test-Podminka "nacti od 0: nastavení skore_okno=$($r.nastaveni.skore_okno), skore_polocas=$($r.nastaveni.skore_polocas)" ($null -ne $r.nastaveni.skore_okno -and $null -ne $r.nastaveni.skore_polocas) $r.nastaveni
+# List Nastaveni je od fáze 5 bez parametrů → stačí, že přišel objekt (může být prázdný)
+Test-Podminka "nacti od 0: nastavení přišlo jako objekt" ($null -ne $r.nastaveni -and $r.nastaveni -is [psobject]) $r.nastaveni
 Test-Podminka "nacti od 0: vráceno $($r.zaznamy.Count) záznamů = celkem $celkem0" ($r.zaznamy.Count -eq $celkem0 -and $r.od -eq 0) $null
 
 $r = Send-Api @{ akce = 'nacti'; token = $token; od = $celkem0; posledni_id = $posledni0 }

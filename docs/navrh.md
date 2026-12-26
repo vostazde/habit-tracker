@@ -10,7 +10,7 @@ Android: PWA v Chrome (ikona na ploše)
        ⇅ synchronizace při připojení (HTTPS)
 Apps Script Web App (API nad tabulkou, chráněné tokenem)
        ⇅
-Google Sheets: Nastaveni | Navyky | Zaznamy | Denni | Dashboard
+Google Sheets: Nastaveni | Navyky | Zaznamy | Denni | Tydny | Dashboard
 
 Hosting kódu appky: GitHub Pages, veřejné repo (jen kód, žádná data ani token)
 ```
@@ -18,10 +18,11 @@ Hosting kódu appky: GitHub Pages, veřejné repo (jen kód, žádná data ani t
 | Kde | Co se tam dělá |
 |---|---|
 | Appka | zápis (i zpětně), mini dashboard, funguje offline |
-| Sheets – list `Nastaveni` | globální parametry (délka okna, poločas útlumu) |
+| Sheets – list `Nastaveni` | globální parametry (od 2026-12-26 žádné; list zůstává pro budoucí) |
 | Sheets – list `Navyky` | správa návyků a skupin: přidat, ukončit, pravidla, váhy |
 | Sheets – list `Zaznamy` | surová data; **ručně neupravovat** (zapisuje jen appka) |
 | Sheets – list `Denni` | dopočtená tabulka den × návyk (generuje Apps Script) |
+| Sheets – list `Tydny` | týdenní reporty v % (týden × návyk, generuje Apps Script) |
 | Sheets – `Dashboard` | velký dashboard (vzorce, grafy) |
 
 ## 2. Datový model
@@ -40,31 +41,38 @@ Hosting kódu appky: GitHub Pages, veřejné repo (jen kód, žádná data ani t
 | `jednotka` | km | jen pro čísla |
 | `agregace_den` | `posledni` / `soucet` / `max` / `min` / `prumer` | jak spojit víc zápisů za jeden den (čísla) |
 | `splneno_kdyz` | `>=5` | kdy je den „splněný“ = dobrý (čísla; operátor `>=` `<=` `>` `<` + číslo; nezačínat `=`; u stavu = ano) |
-| `pravidlo` | `pocet_dni` / `hodnota_okno` | typ vyhodnocení (rozšiřitelné) |
-| `smer` | `min` / `max` | aspoň / nejvýš |
-| `pocet` | 1 | X |
+| `pravidlo` | `pocet_dni` / `hodnota_okno` / `dny_v_tydnu` | typ vyhodnocení (rozšiřitelné) |
+| `pocet` | 1 | X (vždy „aspoň X“; sloupec `smer` zrušen 2026-12-26) |
 | `okno_dni` | 4 | N (klouzavé okno pravidla) |
+| `dny` | `út,čt,ne` | jen `dny_v_tydnu`: plánované dny v týdnu (fáze 5) |
 | `nevyplneno_jako` | `nula` / `vynechat` | jak brát den bez záznamu (viz kap. 4) |
-| `vaha` | 1 | váha návyku ve skóre skupiny |
+| `vaha` | 1 | váha návyku v průměru skupiny |
 | `platny_od` | 2027-01-01 | od kdy se návyk sleduje a hodnotí |
 | `platny_do` | (prázdné) | vyplněno = návyk ukončen, v appce skrytý, historie zůstává |
 
 Pravidla:
-- `pocet_dni`: počet splněných dní v posledních N dnech porovnaný s X (`min`: ≥ X, `max`: ≤ X).
-  - kartáček: min 1 za 1 den
-  - běh: min 1 za 4 dny
-  - bez alkoholu: `splneno_kdyz` `<=0`, min 5 dní za 7 dní (den bez záznamu = 0 = splněno)
+- `pocet_dni`: aspoň X splněných dní za posledních N dní.
+  - kartáček: 1 za 1 den
+  - běh: 1 za 4 dny
+  - bez alkoholu: `splneno_kdyz` `<=0`, 5 dní za 7 dní (den bez záznamu = 0 = splněno)
 - **Návyky se formulují pozitivně** (rozhodnuto 2026-12-25): „splněno“ vždy znamená dobrý den.
   Omezení se zapisuje obráceně (ne „Alkohol max 2 dny“, ale „Bez alkoholu min 5 dní“).
-- `hodnota_okno`: součet hodnot za N dní porovnaný s X (např. max 10 jednotek za 7 dní).
+- `hodnota_okno`: aspoň X jako součet hodnot za N dní (např. voda 10 l za 7 dní).
+- Jak se z pravidla počítají procenta: kap. 4.
+- `dny_v_tydnu` (rozhodnuto 2026-12-26): návyk se má splnit v každý plánovaný den (`dny`, např. út, čt, ne).
+  - Plánovaný den: splněn podle `splneno_kdyz` (u stavu = ano); nevyplněný den podle `nevyplneno_jako`
+    (`nula` = nesplněno, `vynechat` = nehodnoceno).
+  - Ostatní dny se **nehodnotí** (nekazí ani nezvedají procenta); splnění v jiný den plánovaný den **nenahradí**
+    (volnější „3× týdně“ = `pocet_dni` 3 za 7).
+  - `pocet`, `okno_dni` se nepoužijí. Funguje pro stav i čísla.
+  - Appka: v neplánované dny je návyk vidět **šedě** a jde do něj zapsat.
+  - `dny`: zkratky `po út st čt pá so ne` (velikost písmen a diakritika nevadí, oddělit čárkou nebo mezerou).
+  - Změna `dny` přepočítá i minulost → při změně plánu raději návyk ukončit (`platny_do`) a založit nový.
 - Další typy pravidel se doprogramují, až budou potřeba.
 
 ### List `Nastaveni`
-
-| Parametr | Výchozí | Význam |
-|---|---|---|
-| `skore_okno` | 30 | kolik posledních dní vstupuje do skóre |
-| `skore_polocas` | 7 | po kolika dnech klesne váha dne na polovinu |
+- Zatím bez parametrů: `skore_okno` a `skore_polocas` zrušeny se skóre s útlumem (2026-12-26),
+  z testovacího Sheetu se odeberou ve fázi 5. List zůstává (API ho čte) pro budoucí parametry.
 
 ### Nastavení tabulky
 - Národní prostředí `cs_CZ` (desetinná čárka, `;` ve vzorcích), časové pásmo `Europe/Prague`.
@@ -89,7 +97,8 @@ Pravidla:
 
 ### Objem dat (odhad, 10 let)
 - 15–20 záznamů/den → 55–75 tis. řádků ≈ 0,45 mil. buněk; limit Google Sheets je 10 mil. buněk na tabulku.
-- Dashboard nečte `Zaznamy` přímo, ale předpočítané listy (`Denni`, případně měsíční souhrny) → zůstane rychlý.
+- Dashboard nečte `Zaznamy` přímo, ale předpočítané listy (`Denni`, `Tydny`) → zůstane rychlý.
+- `Tydny`: 20 návyků × 52 týdnů × 10 let ≈ 10 tis. řádků.
 - Rezerva: archivace starých let do samostatného listu/souboru (dle odhadu nebude potřeba).
 
 ## 3. Synchronizace (přírůstková)
@@ -103,37 +112,112 @@ Pravidla:
 
 ## 4. Vyhodnocení (bez AI)
 
-### Krok 1: splněno v daný den (s = 1 / 0)
-- Pro každý návyk a den d: platí pravidlo pro okno končící dnem d? → s(d) = 1, jinak 0.
+> Přepracováno 2026-12-26: hodnocení v **procentech** místo OK/NOK; skóre s exponenciálním útlumem zrušeno.
+
+Dva výstupy: **aktuální plnění** (jak na tom jsem teď) a **týdenní report** (jak dopadl týden Po–Ne).
+Všechna procenta mají **strop 100 %** (přeplnění nevyrovná jiný týden ani jiný návyk ve skupině).
+
+### Krok 1: den (✓ / ✗ / nevyplněno)
+- Denní hodnota z platných záznamů (`agregace_den`), den splněn podle `splneno_kdyz` (u stavu = ano).
+- Den zůstává ✓/✗, **bez procent** (ani u čísel: kroky 6000 z 8000 = ✗, ne 75 %).
 - `nevyplneno_jako`:
   - `nula`: den bez záznamu = „nic se nestalo“ (stav = ne, číslo = 0). Pro stavové návyky a součty (běh, kartáček…).
   - `vynechat`: den bez záznamu se do výpočtu nebere. Pro měření (`posledni`, `prumer`), kde chybějící hodnota ≠ 0.
 - Dny mimo `platny_od`–`platny_do` se nehodnotí.
 
-### Krok 2: skóre návyku (exponenciální útlum)
-- Hodnotí se posledních `skore_okno` dní **před dneškem** (k = 1 je včerejšek, dnešek ještě není uzavřený).
-- Váha dne: `w(k) = 0,5 ^ ((k − 1) / skore_polocas)`
+### Krok 2: aktuální plnění návyku (p, 0–100 %)
+Plnění pravidla v okně posledních N dní končícím daným dnem:
+
+| Pravidlo | `nula` | `vynechat` |
+|---|---|---|
+| `pocet_dni` | p = splněné dny / X | p = (splněné / zapsané dny) / (X / N) |
+| `hodnota_okno` | p = součet / X | p = (součet / zapsané dny) / (X / N) |
+| `dny_v_tydnu` | okno 7 dní: p = splněné plánované dny / plánované dny | totéž, nezapsané plánované dny se nepočítají |
+
+- Příklady: kroky 4 dny z potřebných 5 → 80 %; voda 8 l z 10 → 80 %; spánek 2 dobré ze 4 zapsaných, potřeba 5 ze 7 → 70 %.
+- Žádný hodnocený den v okně (vše nezapsané u `vynechat`, mimo platnost) → **nehodnoceno** (prázdné, ne 0 %).
+- Začátek návyku (rozhodnuto 2026-12-26): dokud okno nezačíná až v době platnosti (`platny_od`), je **nehodnoceno**
+  (běh 1 za 4 dny od 25. 12. → hodnotí se od 28. 12.; okno 1 den → hned). Týdenní report to neřeší, počítá jen dny platnosti.
+
+### Krok 3: aktuální plnění skupiny
 
 ```
-Skóre návyku = Σ w(k) · s(k) / Σ w(k)      (přes hodnocené dny v okně)
+Plnění skupiny = Σ vaha · p / Σ vaha     (přes hodnocené návyky skupiny)
 ```
 
-- Poločas 7 dní: včerejšek 1,00; před týdnem 0,50; před 2 týdny 0,25; před 30 dny ≈ 0,06.
-- Příklad: posledních 7 dní splněno, předtím nic → skóre ≈ 53 %.
+### Krok 4: týdenní report (týden Po–Ne)
+Splněno / očekáváno za dny týdne, kdy návyk platil (strop 100 %):
 
-### Krok 3: skóre skupiny (vážený průměr)
+| Pravidlo | očekáváno | splněno |
+|---|---|---|
+| `pocet_dni` | X · (hodnocené dny / N) | splněné dny |
+| `hodnota_okno` | X · (hodnocené dny / N) | součet hodnot |
+| `dny_v_tydnu` | počet hodnocených plánovaných dní | splněné plánované dny |
 
-```
-Skóre skupiny = Σ vaha · Skóre návyku / Σ vaha     (přes návyky skupiny hodnocené v okně)
-```
+- Hodnocené dny: v platnosti návyku; u `vynechat` jen zapsané; v běžícím týdnu jen uplynulé.
+- Příklad: běh 1 za 4 dny, celý týden → očekáváno 7/4 = 1,75; uběhl 1× → 57 %; 2× → 100 %.
+- Report počítá jen dny daného týdne (okna nepřesahují do předchozího týdne).
+- Skupina a celkem: vážený průměr přes `vaha` – počítá dashboard vzorcem z řádků návyků.
 
-### Další metrika
-- Prosté **% plnění** za zvolené období (týden, měsíc, rok): podíl splněných dní bez útlumu, pro historické grafy.
+### List `Tydny` (generuje Apps Script, rozhodnuto 2026-12-26: varianta A – přepočítávaný)
+- 1 řádek = týden × návyk; hodnoty, ne vzorce; celý list se přegeneruje (menu „Přepočítat“ + v noci).
+- Zpětně dopsaný záznam se v reportu projeví; změna pravidla přepočítá i staré týdny
+  (→ změna plánu = ukončit návyk a založit nový).
+
+| tyden_od | tyden | skupina | navyk_id | dni_hodnocenych | ocekavano | splneno | procento |
+|---|---|---|---|---|---|---|---|
+| 2026-12-21 | 2026-52 | Pohyb | beh | 7 | 1,75 | 1 | 57 % |
+
+### List `Denni` (generuje Apps Script, rozhodnuto 2026-12-26: dlouhý tvar)
+- 1 řádek = den × návyk (jen dny platnosti návyku); hodnoty, ne vzorce; přepočet jako `Tydny` (menu + v noci).
+- Pro denní grafy a kalendáře v dashboardu (kroky za den, spánek, vývoj %).
+
+| datum | skupina | navyk_id | hodnota | splneno | plneni |
+|---|---|---|---|---|---|
+| 2026-12-21 | Pohyb | kroky | 9120 | 1 | 80 % |
+
+- `hodnota`: denní hodnota (stav 1/0), nevyplněno = prázdné; `splneno`: 1 / 0 / prázdné (nehodnocený den);
+  `plneni`: aktuální plnění k tomu dni, nehodnoceno = prázdné. Dnešek podle pravidla „dnešek jen pomáhá“.
+- Objem: 20 návyků × 365 × 10 let ≈ 73 tis. řádků ≈ 0,4 mil. buněk.
+
+### Dnešek (rozhodnuto 2026-12-26: „dnešek jen pomáhá“)
+- Den ještě neskončil → nesmí ráno trestat, ale splnění se má projevit hned.
+- Barva dneška: jen u splněného (zelená); nesplněné / ✗ bez barvy (ikona ✗ zůstává), červená až od zítřka.
+- Aktuální plnění dnes = **vyšší** z: okno končící včera / okno končící dnes.
+- Běžící týden v reportu = **vyšší** z: report do včerejška / report včetně dneška.
+- Příklad: běh 1 za 4 dny, poslední před 5 dny → ráno 0 %, po ✓ hned 100 %
+  (poslední před 4 dny → ráno pořád 100 %: okno do včerejška ho ještě obsahuje).
+
+### Zobrazení v appce (rozhodnuto 2026-12-26: varianta A)
+- Barva tlačítka / řádku = **den** ✓/✗ (jako ve fázi 3), vedle názvu návyku **aktuální plnění v %**,
+  v záhlaví skupiny plnění skupiny v %; nehodnoceno = „–“.
+- Procenta se počítají **k zobrazenému dni** (okno končí tím dnem) → při listování do minulosti stav k tomu dni.
+- Barva dne podle **zapsané hodnoty** (jako ve fázi 3): nevyplněný den je bez barvy i u `nula`
+  (pro výpočet % se u `nula` bere jako nesplněný; sloupec `splneno` v `Denni` ho má jako 0).
+  Neplánovaný den (`dny_v_tydnu`): šedý řádek + „mimo plán“, bez barvy. Chyba nastavení → ⚠ místo %.
+- Implementace (krok C, 2026-12-26): `data.js` → `stavNavyku(navyk, den, dnes)` vrací i `plneni`, `planovany`, `chyby`;
+  denní hodnoty všech návyků se počítají jednou a drží v paměti do další změny záznamů.
 
 ### Kde se to počítá
-- Logika v jednom JS souboru (`pravidla.js`), používá ho appka i Apps Script → stejné výsledky v obou dashboardech.
-- Apps Script po synchronizaci (a přes menu „Přepočítat“) přegeneruje list `Denni` (den × návyk: hodnota, s).
-- Dashboard v Sheets = běžné vzorce a grafy nad `Denni` → upravitelné bez AI.
+- Logika v jednom JS souboru (`pravidla.js`), používá ho appka i Apps Script → stejné výsledky v appce i v Sheets.
+  - Jen funkce (bez obrazovky, sítě a modulů) → běží v prohlížeči i v Apps Scriptu.
+  - Do Apps Scriptu se **kopíruje ručně** jako ostatní kód API (rozhodnuto 2026-12-26, nic se neinstaluje).
+  - Pojistka: konstanta `PRAVIDLA_VERZE` (zvýšit při každé změně); API ji vrací a `test-api.ps1` ji porovná
+    se souborem v repu → nezkopírovaná změna se pozná. Později lze přejít na `clasp`.
+- Apps Script přegeneruje listy `Denni` a `Tydny` (menu „Přepočítat“ + v noci).
+- Implementace (krok D, 2026-12-26), návod `docs/navod-apps-script.md` Část 6:
+  | Co | Jak |
+  |---|---|
+  | Soubory v editoru | `prepocet` (← `apps-script/prepocet.js`), `pravidla` (← `app/pravidla.js`) |
+  | Menu „Habit tracker“ | Přepočítat Denni a Tydny · Zapnout / Vypnout noční přepočet · Nový token API… |
+  | Přepočet | čte Navyky + Zaznamy přes `listy.js` (stejná data jako appka) → `Pravidla.denniRadky` / `tydenniRadky` → celý list přepíše |
+  | Zápis | list přesně na velikost dat (limit buněk tabulky), formáty před zápisem (`tyden` jako text, datum jako pořadové číslo + formát `yyyy-mm-dd`, % formát `0%`), po 5000 řádcích |
+  | Nový list | vznikne sám; ukotvená hlavička, ochrana „jen varování“, poznámka u A1 = čas a verze posledního přepočtu |
+  | Souběh | zámek dokumentu (menu × noc); zápisy z appky mají jiný zámek → přepočet je neblokuje |
+  | Noc | časový spouštěč `nocniPrepocet` denně 3–4 h (pásmo tabulky); chyba → protokol Spuštění + e-mail od Googlu |
+  | Chyby nastavení | `Pravidla.chybyNastaveni` → vypíše okno po přepočtu z menu |
+  | Verze | ping (GET i POST) vrací `pravidla_verze`; `test-api.ps1` ji porovná s `app/pravidla.js` |
+- Dashboard v Sheets = běžné vzorce a grafy nad `Denni` a `Tydny` → upravitelné bez AI.
 
 ## 5. Struktura složky
 
@@ -141,8 +225,10 @@ Skóre skupiny = Σ vaha · Skóre návyku / Σ vaha     (přes návyky skupiny 
 Habit tracker/
   CLAUDE.md
   docs/          návrh, návody
-  app/           PWA (index.html, styles.css, api.js, db.js, data.js, app.js, sw.js, manifest.json, ikony/; fáze 5: pravidla.js)
+  app/           PWA (index.html, styles.css, api.js, db.js, data.js, app.js, sw.js, manifest.json, ikony/, pravidla.js)
   apps-script/   kód API pro Sheets
+  testy/         testy v prohlížeči (spustit-testy.cmd → localhost:8010): pravidla.html (pravidla.js),
+                 prepocet.html (prepocet.js v simulaci Apps Scriptu)
   nastroje/      pomocné skripty (generování ikon)
 ```
 
@@ -176,7 +262,7 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | Synchronizace (`synchronizuj()`) | odeslat čekající + přírůstkově dotáhnout; spouští ji návrat do appky, událost `online` a offline každých 60 s, dokud je appka na obrazovce (slabý signál / Wi-Fi bez internetu) |
 | Změna adresy API s neodeslanými | dotaz: neodeslané patří k předchozí tabulce → zahodit, nebo nechat starou adresu (ochrana TEST × ostrá) |
 | Nová verze appky | Service Worker ji stáhne na pozadí, použije se při dalším otevření |
-| Service Worker (`sw.js`) | schránka `ht-<verze>` s 11 soubory appky (seznam `SOUBORY`, nový soubor appky = přidat); instalace stáhne vše (`cache: 'reload'`, mimo HTTP mezipaměť), hned převezme (`skipWaiting`), staré schránky smaže; chybějící soubor se doplní ze sítě |
+| Service Worker (`sw.js`) | schránka `ht-<verze>` se soubory appky (fáze 5: 12 vč. `pravidla.js`) (seznam `SOUBORY`, nový soubor appky = přidat); instalace stáhne vše (`cache: 'reload'`, mimo HTTP mezipaměť), hned převezme (`skipWaiting`), staré schránky smaže; chybějící soubor se doplní ze sítě |
 | Verze | `VERZE = '__VERZE__'` v `sw.js`, workflow Pages ji při nasazení nahradí zkratkou commitu → každé nasazení = nová verze, nic ručně (rozhodl Claude 2026-12-26: ruční zvyšování se dá zapomenout) |
 | Strategie | GitHub Pages: nejdřív schránka (offline, rychlé); `localhost`: nejdřív síť, schránka jen bez serveru (vývoj bez zastaralých souborů) |
 | Zobrazení verze | Nastavení → „Verze appky v telefonu“ (název schránky) |
@@ -192,7 +278,7 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | 2 | Apps Script API | čtení návyků/záznamů, zápis záznamů, token – **hotovo 2026-12-25** |
 | 3 | Appka online | návyky po skupinách pro zvolený den, zápis, výběr data – **hotovo 2026-12-25** (kap. 5a) |
 | 4 | Offline + sync | IndexedDB, fronta, Service Worker, instalace na plochu – **hotovo 2026-12-26** (kap. 5b) |
-| 5 | Pravidla + skóre | `pravidla.js`, list `Denni` |
+| 5 | Pravidla + plnění v % | `pravidla.js`, listy `Denni` a `Tydny` |
 | 6 | Dashboard Sheets | obsah se upřesní |
 | 7 | Mini dashboard v appce | obsah se upřesní |
 | 8 | Ostrý provoz | ostrý Sheet, nový token, nasazení na telefon |

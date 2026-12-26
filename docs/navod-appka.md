@@ -73,8 +73,16 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 - **Na PC (`localhost`):** soubory se berou vždy ze serveru (změny kódu se projeví hned);
   z uložené kopie jen když server neběží → offline test = zavřít černé okno a obnovit stránku.
 - Změna adresy API v Nastavení s neodeslanými zápisy → dotaz; zápisy se zahodí (patří k předchozí tabulce).
-- Barva: zelená = den splněný, červená = nesplněný (podle `splneno_kdyz`, stav ✓ = splněno);
-  bez barvy = nevyplněno nebo návyk bez cíle (např. Voda). Jen za 1 den – klouzavé okno a skóre jsou fáze 5.
+- Barva řádku = **den**: zelená = splněný, červená = nesplněný (podle `splneno_kdyz`, stav ✓ = splněno);
+  bez barvy = nevyplněno nebo návyk bez cíle (např. Voda).
+  **Dnešek jen pomáhá:** dnes jen zelená, nesplněný dnešek (např. kroky ráno, i ✗) bez barvy, červeně až od zítřka.
+- **% vedle názvu** = aktuální plnění pravidla k zobrazenému dni (okno končí tím dnem; listováním do minulosti
+  vidíš stav k tomu dni). Dnes se počítá vyšší z „do včerejška“ / „včetně dneška“ → ✓ hned přidá, ráno nic neubere.
+  „–“ = nehodnoceno (nový návyk, dokud neuplyne celé okno; u `vynechat` nic zapsáno). Výpočet: `pravidla.js`,
+  pravidla viz `docs/navrh.md` kap. 4.
+- **% u skupiny** (vpravo v záhlaví) = vážený průměr návyků skupiny (`vaha`), nehodnocené se nepočítají.
+- **⚠ místo %** = chyba v nastavení návyku v Sheetu (např. překlep ve sloupci `dny`); podržením/najetím se ukáže popis.
+- **Šedý řádek „mimo plán“** = pravidlo `dny_v_tydnu` a den není v plánu; zapsat jde, nehodnotí se.
 - Zobrazí se jen návyky platné ve zvolený den (`platny_od` ≤ den ≤ `platny_do`).
 - Zrušení nic nemaže: do `Zaznamy` přibude řádek s `rusi_id` (historie zůstává).
 
@@ -92,7 +100,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | Změna kódu se neprojeví (PC) | Ctrl+F5 (načíst bez mezipaměti) |
 | Nová verze se v telefonu neprojeví | appku zavřít a otevřít 2× (viz výše); kontrola: verze v Nastavení = poslední commit |
 | Appka se offline neotevře | ještě nebyla otevřená online (soubory nejsou uložené), nebo vymazaná data webu |
-| Verze v Nastavení „není uložená“ v prohlížeči Clauda (github.io) | vestavěný prohlížeč Clauda Service Worker na externí stránce nezaregistruje (na `localhost` ano); v Chrome v mobilu funguje (ověřeno 2026-12-26) |
+| Verze v Nastavení „není uložená“ v prohlížeči Clauda | vestavěný prohlížeč Clauda Service Worker nezaregistruje (github.io, od 2026-12-26 i `localhost`); v Chrome v mobilu funguje (ověřeno 2026-12-26) |
 
 ## Struktura kódu (`app/`)
 | Soubor | Co dělá |
@@ -101,6 +109,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | `styles.css` | vzhled; barvy v proměnných nahoře, tmavý režim telefonu |
 | `api.js` | volání API (`ping` / `nacti` / `zapis`), uložení adresy a tokenu |
 | `db.js` | trvalé úložiště v prohlížeči (IndexedDB): klíč → hodnota (`kopie`, `cekajici`) |
+| `pravidla.js` | výpočty: denní hodnota, splnění dne, plnění v %, týdenní report; stejný soubor se kopíruje do Apps Scriptu (po změně zvýšit `PRAVIDLA_VERZE`); testy `testy/pravidla.html` a `testy/prepocet.html` (`testy\spustit-testy.cmd`) |
 | `sw.js` | Service Worker: uložení souborů appky (offline otevření), nové verze; `VERZE` doplní workflow; nový soubor appky přidat do `SOUBORY` |
 | `manifest.json` | popis pro instalaci na plochu: název „HT“, ikony, barvy, samostatné okno |
 | `ikony/` | ikony appky (generuje `nastroje/generuj-ikony.ps1`) |

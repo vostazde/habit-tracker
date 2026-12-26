@@ -1,9 +1,10 @@
 /**
  * Habit tracker – obrazovky a ovládání
  * -------------------------------------
- * Používá:  Api  (api.js)  – volání serveru
- *           Data (data.js) – data v paměti + výpočty denního stavu (ukládá je přes db.js)
- *           Db   (db.js)   – trvalé úložiště v telefonu (IndexedDB)
+ * Používá:  Api      (api.js)      – volání serveru
+ *           Data     (data.js)     – data v paměti + stav návyku pro den (ukládá je přes db.js)
+ *           Pravidla (pravidla.js) – výpočty: splnění, plnění v % (stejné jako v Apps Scriptu)
+ *           Db       (db.js)       – trvalé úložiště v telefonu (IndexedDB)
  *
  * Princip: kdykoli se něco změní (jiný den, nový záznam, načtení), zavolá se
  * vykresliDen(), která celý seznam návyků postaví znovu podle aktuálních dat.
@@ -316,7 +317,7 @@ async function synchronizuj() {
  *   nevyplněno → ✓ splněno (1) → ✗ nesplněno (0) → nevyplněno → …
  */
 function klikStav(navyk) {
-  var s = Data.stavNavyku(navyk, stav.den);
+  var s = Data.stavNavyku(navyk, stav.den, dnes());
   if (s.hodnota === null) {
     zapis([Data.novyZaznam(navyk.id, stav.den, 1)]);
   } else if (s.hodnota === 1) {
@@ -404,11 +405,18 @@ function vykresliDen() {
 
   skupiny.forEach(function (skupina) {
     var ul = el('ul', { className: 'navyky' });
+    var proSkupinu = [];   // plnění návyků → plnění skupiny (vážený průměr podle "vaha")
     skupina.navyky.forEach(function (navyk) {
-      ul.append(navyk.typ === 'stav' ? radekStav(navyk) : radekCislo(navyk));
+      var s = Data.stavNavyku(navyk, stav.den, dnesni);
+      proSkupinu.push({ vaha: navyk.vaha, plneni: s.plneni });
+      ul.append(navyk.typ === 'stav' ? radekStav(navyk, s) : radekCislo(navyk, s));
     });
+    var plneniSkupiny = Pravidla.plneniSkupiny(proSkupinu);
     seznam.append(el('section', { className: 'skupina' },
-      el('h2', {}, skupina.nazev), ul));
+      el('h2', {}, el('span', {}, skupina.nazev),
+        el('span', { className: 'plneni', title: 'Aktuální plnění skupiny (vážený průměr návyků)' },
+          textPlneni(plneniSkupiny))),
+      ul));
   });
 
   // Vrátit rozepsané číslo (jen když je rozbalený pořád stejný návyk)
@@ -419,16 +427,34 @@ function vykresliDen() {
   }
 }
 
-/** CSS třída podle splnění: zelená / červená / nic. */
-function tridaSplneni(splneno) {
-  if (splneno === true) return ' splneno';
-  if (splneno === false) return ' nesplneno';
-  return '';
+/** CSS třídy řádku: barva dne (zelená / červená / nic) + šedý neplánovaný den (dny_v_tydnu). */
+function tridaRadku(s) {
+  var trida = 'navyk';
+  if (s.splneno === true) trida += ' splneno';
+  if (s.splneno === false) trida += ' nesplneno';
+  if (!s.planovany) trida += ' neplanovany';
+  return trida;
+}
+
+/** Plnění 0–1 → "57 %"; nehodnoceno → "–". */
+function textPlneni(plneni) {
+  return plneni === null ? '–' : Math.round(plneni * 100) + ' %';
+}
+
+/**
+ * Název návyku + aktuální plnění v % (malým písmem vedle názvu).
+ * Chybné nastavení v Sheetu (např. překlep ve sloupci dny) → ⚠ s popisem chyby.
+ */
+function nazevSPlnenim(navyk, s) {
+  var plneni = s.chyby.length > 0
+    ? el('span', { className: 'plneni chyba', title: 'Chyba v nastavení (Sheet, list Navyky): ' + s.chyby.join('; ') }, '⚠')
+    : el('span', { className: 'plneni', title: 'Aktuální plnění pravidla k tomuto dni' }, textPlneni(s.plneni));
+  var poznamka = s.planovany ? null : el('span', { className: 'mimo-plan' }, 'mimo plán');
+  return el('span', { className: 'nazev' }, navyk.nazev, plneni, poznamka);
 }
 
 /** Řádek stavového návyku: název + jedno zaškrtávací tlačítko (prázdné / ✓ / ✗). */
-function radekStav(navyk) {
-  var s = Data.stavNavyku(navyk, stav.den);
+function radekStav(navyk, s) {
 
   // Podle denní hodnoty: znak v tlačítku, CSS třída (barva) a popis pro čtečky
   var vzhled = s.hodnota === 1 ? { znak: '✓', trida: ' ano', popis: 'splněno' }
@@ -442,15 +468,14 @@ function radekStav(navyk) {
     onclick: function () { klikStav(navyk); }
   }, vzhled.znak);
 
-  return el('li', { className: 'navyk' + tridaSplneni(s.splneno) },
+  return el('li', { className: tridaRadku(s) },
     el('div', { className: 'radek' },
-      el('span', { className: 'nazev' }, navyk.nazev),
+      nazevSPlnenim(navyk, s),
       tlacitko));
 }
 
 /** Řádek číselného návyku: název + denní hodnota; klepnutím se rozbalí detail. */
-function radekCislo(navyk) {
-  var s = Data.stavNavyku(navyk, stav.den);
+function radekCislo(navyk, s) {
   var jednotka = navyk.jednotka ? ' ' + navyk.jednotka : '';
   var rozbaleno = stav.rozbaleny === navyk.id;
 
@@ -465,12 +490,12 @@ function radekCislo(navyk) {
       }
     }
   },
-    el('span', { className: 'nazev' }, navyk.nazev),
+    nazevSPlnenim(navyk, s),
     el('span', { className: 'hodnota' },
       s.hodnota === null ? '–' : hezkeCislo(s.hodnota) + jednotka),
     el('span', { className: 'sipka' }, rozbaleno ? '▴' : '▾'));
 
-  var li = el('li', { className: 'navyk' + tridaSplneni(s.splneno) }, hlavni);
+  var li = el('li', { className: tridaRadku(s) }, hlavni);
   if (rozbaleno) li.append(detailCislo(navyk, s, jednotka));
   return li;
 }

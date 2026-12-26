@@ -29,6 +29,7 @@ var SOUBORY = [
   'styles.css',
   'api.js',
   'db.js',
+  'pravidla.js',
   'data.js',
   'app.js',
   'manifest.json',

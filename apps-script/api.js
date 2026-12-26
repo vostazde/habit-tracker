@@ -6,11 +6,26 @@
  *
  * Soubory projektu:
  *   api.js    – příjem požadavku, kontrola tokenu, rozcestník akcí (tento soubor)
- *   listy.js  – čtení a zápis listů Navyky, Nastaveni, Zaznamy
- *   menu.js   – menu „Habit tracker“ v tabulce (nový token)
+ *   listy.js     – čtení a zápis listů Navyky, Nastaveni, Zaznamy
+ *   menu.js      – menu „Habit tracker“ v tabulce (přepočet, noční přepočet, nový token)
+ *   prepocet.js  – přepočet listů Denni a Tydny (fáze 5)
+ *   pravidla     – kopie app/pravidla.js (výpočty plnění, stejné jako v appce)
  */
 
 var VERZE_API = '1';
+
+/**
+ * Odpověď na ping: běží API? + verze pravidel (pravidla.js).
+ * test-api.ps1 porovná pravidla_verze se souborem app/pravidla.js → pozná nezkopírovanou změnu.
+ */
+function ping_() {
+  return {
+    ok: true,
+    aplikace: 'habit-tracker',
+    verze: VERZE_API,
+    pravidla_verze: typeof Pravidla === 'undefined' ? null : Pravidla.VERZE
+  };
+}
 
 /** Název vlastnosti ve Script Properties, kde je uložený token. */
 var TOKEN_VLASTNOST = 'API_TOKEN';
@@ -21,7 +36,7 @@ var TOKEN_VLASTNOST = 'API_TOKEN';
  * Dá se vyzkoušet prostým otevřením adresy web appky v prohlížeči.
  */
 function doGet(e) {
-  return odpoved_({ ok: true, aplikace: 'habit-tracker', verze: VERZE_API });
+  return odpoved_(ping_());
 }
 
 
@@ -63,7 +78,7 @@ function zpracujPozadavek_(e) {
 
   // 2) Ping funguje i bez tokenu (nic neprozradí)
   if (pozadavek.akce === 'ping') {
-    return { ok: true, aplikace: 'habit-tracker', verze: VERZE_API };
+    return ping_();
   }
 
   // 3) Všechno ostatní jen se správným tokenem

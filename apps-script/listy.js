@@ -73,7 +73,7 @@ function nactiNavyky_(tabulka, casovePasmo) {
 }
 
 
-/** Nastavení jako objekt { skore_okno: 30, skore_polocas: 7, … } */
+/** Nastavení jako objekt { parametr: hodnota, … } (od fáze 5 bez parametrů → {}) */
 function nactiNastaveni_(tabulka) {
   var list = najdiList_(tabulka, LIST_NASTAVENI);
   var data = list.getDataRange().getValues();

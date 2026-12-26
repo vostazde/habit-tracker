@@ -3,6 +3,7 @@
  * ---------------------------------------------------
  * Data jsou v paměti (s nimi se počítá) a každá změna se navíc uloží do IndexedDB (db.js).
  * Při startu se paměť naplní z IndexedDB → appka hned ukáže data, i bez sítě.
+ * Výpočty (denní hodnota, splnění, plnění v %) dělá pravidla.js – stejný soubor používá Apps Script.
  *
  * Pojmy:
  *   návyk   = 1 řádek listu Navyky   { id, skupina, nazev, typ, jednotka, agregace_den, splneno_kdyz, … }
@@ -24,8 +25,15 @@ var Data = (function () {
   // Pro zobrazení se počítají obě skupiny dohromady → klepnutí se projeví hned.
   var cekajici = [];
 
-  // Pomocný seznam zrušených id – počítá se znovu jen při změně záznamů
-  var zrusenaId = null;
+  // Mezivýsledky – počítají se znovu jen po změně záznamů (viz zneplatniVypocty):
+  var zrusenaId = null;      // množina id zrušených záznamů
+  var hodnoty = null;        // denní hodnoty všech návyků { beh: { "2026-12-05": 1, … }, … }
+
+  /** Záznamy se změnily → mezivýsledky spočítat znovu, až budou potřeba. */
+  function zneplatniVypocty() {
+    zrusenaId = null;
+    hodnoty = null;
+  }
 
 
   // =====================================================================
@@ -70,14 +78,14 @@ var Data = (function () {
       nastaveni = kopie.nastaveni || {};
       zaznamy = kopie.zaznamy || [];
     }
-    zrusenaId = null;
+    zneplatniVypocty();
     return navyky.length > 0;
   }
 
   /** Zahodí čekající (při přepnutí na jinou tabulku patří k té staré). */
   function zahodCekajici() {
     cekajici = [];
-    zrusenaId = null;
+    zneplatniVypocty();
     uloz(false);
   }
 
@@ -106,14 +114,14 @@ var Data = (function () {
       var naServeru = new Set(odpoved.zaznamy.map(function (z) { return String(z.id); }));
       cekajici = cekajici.filter(function (z) { return !naServeru.has(z.id); });
     }
-    zrusenaId = null;
+    zneplatniVypocty();
     uloz(true);
   }
 
   /** Nové záznamy z appky → mezi čekající (hned se započítají do zobrazení i uloží). */
   function pridejCekajici(noveZaznamy) {
     cekajici = cekajici.concat(noveZaznamy);
-    zrusenaId = null;
+    zneplatniVypocty();
     uloz(false);
   }
 
@@ -135,7 +143,7 @@ var Data = (function () {
 
     zaznamy = zaznamy.concat(odeslane.filter(function (z) { return pridano.has(z.id); }));
     cekajici = cekajici.filter(function (z) { return !vyrizene.has(z.id); });
-    zrusenaId = null;
+    zneplatniVypocty();
     uloz(true);
   }
 
@@ -156,27 +164,16 @@ var Data = (function () {
   // =====================================================================
 
   /**
-   * Platí návyk v daný den? platny_od ≤ den ≤ platny_do (prázdné = bez omezení).
-   * Ukončený návyk se tak skryje, ale do dnů, kdy platil, jde zapisovat zpětně.
-   */
-  function platiVDen(navyk, datum) {
-    var od = String(navyk.platny_od || '');
-    var doDne = String(navyk.platny_do || '');
-    if (od !== '' && datum < od) return false;
-    if (doDne !== '' && datum > doDne) return false;
-    return true;
-  }
-
-  /**
-   * Návyky platné v daný den, rozdělené do skupin:
+   * Návyky platné v daný den (platny_od ≤ den ≤ platny_do), rozdělené do skupin:
    * [ { nazev: 'Pohyb', navyky: [ … ] }, … ]
    * Skupiny jsou v pořadí, v jakém se poprvé objeví v listu Navyky.
+   * Ukončený návyk se tak skryje, ale do dnů, kdy platil, jde zapisovat zpětně.
    */
   function skupinyProDen(datum) {
     var skupiny = [];
     var podleNazvu = {};
     navyky.forEach(function (navyk) {
-      if (!platiVDen(navyk, datum)) return;
+      if (!Pravidla.platiVDen(navyk, datum)) return;
       var nazev = String(navyk.skupina || 'Ostatní');
       if (!podleNazvu[nazev]) {
         podleNazvu[nazev] = { nazev: nazev, navyky: [] };
@@ -234,54 +231,48 @@ var Data = (function () {
     return vysledek;
   }
 
-  /**
-   * Hodnota návyku za den, nebo null = nevyplněno.
-   *   stav:  platí nejnovější záznam (1 = ano, 0 = ne)
-   *   cislo: podle agregace_den (posledni / soucet / max / min / prumer)
-   */
-  function denniHodnota(navyk, platne) {
-    if (platne.length === 0) return null;
-    var hodnoty = platne.map(function (z) { return Number(z.hodnota); });
-    var posledni = hodnoty[hodnoty.length - 1];
-
-    if (navyk.typ === 'stav') return posledni;
-
-    switch (navyk.agregace_den) {
-      case 'soucet': return hodnoty.reduce(function (a, b) { return a + b; }, 0);
-      case 'max':    return Math.max.apply(null, hodnoty);
-      case 'min':    return Math.min.apply(null, hodnoty);
-      case 'prumer': return hodnoty.reduce(function (a, b) { return a + b; }, 0) / hodnoty.length;
-      default:       return posledni;   // 'posledni' i neznámá hodnota
-    }
+  /** Denní hodnoty všech návyků (pravidla.js); počítají se znovu jen po změně záznamů. */
+  function dejHodnoty() {
+    if (hodnoty === null) hodnoty = Pravidla.denniHodnoty(navyky, vsechnyZaznamy());
+    return hodnoty;
   }
 
   /**
-   * Je den splněný? true / false, nebo null = nedá se říct
-   * (nevyplněno, nebo číselný návyk bez splneno_kdyz).
-   * Jen jednoduché porovnání za 1 den – klouzavé okno a skóre jsou fáze 5 (pravidla.js).
+   * Barva dne (proužek a pozadí řádku): true = zelená, false = červená, null = bez barvy.
+   * Podle toho, co je zapsané (jako ve fázi 3) – nevyplněný den je bez barvy.
+   * Navíc (fáze 5):
+   *  - dnešek jen pomáhá: dnes jen zelená, červená až od zítřka,
+   *  - neplánovaný den (pravidlo dny_v_tydnu) bez barvy – řádek je šedý.
    */
-  function jeSplneno(navyk, hodnota) {
-    if (hodnota === null) return null;
-    if (navyk.typ === 'stav') return hodnota === 1;
-
-    // splneno_kdyz např. ">=8000", "<=0", "> 7,5"
-    var shoda = /^(>=|<=|>|<)\s*(-?\d+(?:[.,]\d+)?)$/.exec(String(navyk.splneno_kdyz || '').trim());
-    if (!shoda) return null;
-    var mez = Number(shoda[2].replace(',', '.'));
-    switch (shoda[1]) {
-      case '>=': return hodnota >= mez;
-      case '<=': return hodnota <= mez;
-      case '>':  return hodnota > mez;
-      case '<':  return hodnota < mez;
-    }
-    return null;
+  function barvaDne(navyk, hodnota, datum, dnes) {
+    if (!Pravidla.jePlanovanyDen(navyk, datum)) return null;
+    var splneno = Pravidla.jeSplneno(navyk, hodnota);
+    if (datum === dnes && splneno === false) return null;
+    return splneno;
   }
 
-  /** Vše, co appka potřebuje k zobrazení jednoho návyku v daný den. */
-  function stavNavyku(navyk, datum) {
+  /**
+   * Vše, co appka potřebuje k zobrazení jednoho návyku v daný den:
+   *   zaznamy   – platné záznamy dne (pro detail čísla a rušení)
+   *   hodnota   – denní hodnota, null = nevyplněno
+   *   splneno   – barva dne (viz barvaDne)
+   *   planovany – false = neplánovaný den u dny_v_tydnu (šedý řádek)
+   *   plneni    – aktuální plnění k tomuto dni 0–1, null = nehodnoceno
+   *   chyby     – chyby v nastavení návyku (prázdné = v pořádku)
+   * dnes = dnešní datum (kvůli pravidlu „dnešek jen pomáhá“).
+   */
+  function stavNavyku(navyk, datum, dnes) {
     var platne = platneZaznamy(navyk.id, datum);
-    var hodnota = denniHodnota(navyk, platne);
-    return { zaznamy: platne, hodnota: hodnota, splneno: jeSplneno(navyk, hodnota) };
+    var hodnota = Pravidla.denniHodnota(navyk, platne);
+    var hodnotyNavyku = dejHodnoty()[String(navyk.id)] || {};
+    return {
+      zaznamy: platne,
+      hodnota: hodnota,
+      splneno: barvaDne(navyk, hodnota, datum, dnes),
+      planovany: Pravidla.jePlanovanyDen(navyk, datum),
+      plneni: Pravidla.plneni(navyk, hodnotyNavyku, datum, dnes),
+      chyby: Pravidla.chybyNastaveni(navyk)
+    };
   }
 
 

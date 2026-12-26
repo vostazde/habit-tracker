@@ -12,7 +12,7 @@
 
 | Akce | Co dělá | Vstup | Výstup |
 |---|---|---|---|
-| `ping` | test, že API běží (bez tokenu, žádná data) | – | `ok`, `verze` |
+| `ping` | test, že API běží (bez tokenu, žádná data) | – | `ok`, `verze`, `pravidla_verze` (verze `pravidla.js` v Apps Scriptu, `null` = soubor chybí; od fáze 5) |
 | `nacti` | celé `Navyky` + `Nastaveni` + nové řádky `Zaznamy` | `od`, `posledni_id` | `navyky`, `nastaveni`, `zaznamy`, `od`, `celkem` |
 | `zapis` | přidá záznamy s ještě neznámým `id` | `zaznamy` (pole) | `pridano`, `preskoceno`, `chyby`, `celkem` |
 
@@ -29,7 +29,7 @@
 { "ok": true, "od": 256, "celkem": 258,
   "navyky": [ { "id": "beh", "skupina": "Pohyb", "nazev": "Běh", "typ": "stav", "vaha": 2,
                 "platny_od": "2026-11-14", "platny_do": "", … } ],
-  "nastaveni": { "skore_okno": 30, "skore_polocas": 7 },
+  "nastaveni": { },      ← parametry z listu Nastaveni (od fáze 5 žádné)
   "zaznamy": [ { "id": "t0257", "datum": "2026-12-21", "navyk_id": "beh", "hodnota": "",
                  "zapsano": "2026-12-21T23:40:00Z", "rusi_id": "t0256" }, … ] }
 ```

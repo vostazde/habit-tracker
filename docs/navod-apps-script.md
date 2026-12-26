@@ -25,7 +25,8 @@
    - smaž celý obsah a vlož obsah souboru `apps-script\api.js`
 5. Vedle nadpisu **Soubory** klikni na **+** → **Skript** (Script) → název `listy` → vlož obsah `apps-script\listy.js`.
 6. Znovu **+** → **Skript** → `menu` → vlož obsah `apps-script\menu.js`.
-7. **Ctrl+S** (uložit). Nahoře nesmí svítit červená chyba.
+7. Od fáze 5 navíc (viz Část 6): `prepocet` ← `apps-script\prepocet.js` a `pravidla` ← **`app\pravidla.js`** (pozor, jiná složka).
+8. **Ctrl+S** (uložit). Nahoře nesmí svítit červená chyba.
 - `test-api.ps1` se do editoru **nekopíruje** (to je test pro PC).
 
 ## Část 2: Vytvořit token (cca 3 min)
@@ -72,6 +73,44 @@
    ```
 3. Zelené `OK` = prošlo, červené `CHYBA` = neprošlo (vypíše odpověď serveru).
 - Každý běh přidá do `Zaznamy` 3 testovací řádky (`apitest-…`). Na ostrou tabulku skript nepustí (kontroluje „TEST“ v názvu).
+
+## Část 6: Přepočet listů Denni a Tydny (fáze 5, cca 10 min)
+Listy `Denni` (den × návyk) a `Tydny` (týdenní report v %) počítá Apps Script stejným výpočtem jako appka
+(`app\pravidla.js`). Listy vzniknou samy při prvním přepočtu. Popis sloupců: `docs/navrh.md` kap. 4.
+
+**A) Kód do editoru** (tabulka → Rozšíření → Apps Script)
+| Soubor v editoru | Obsah z | Co |
+|---|---|---|
+| `api` | `apps-script\api.js` | nahradit celý obsah (ping vrací verzi pravidel) |
+| `listy` | `apps-script\listy.js` | nahradit (jen upravený komentář) |
+| `menu` | `apps-script\menu.js` | nahradit (nové položky menu) |
+| `prepocet` | `apps-script\prepocet.js` | **nový**: + → Skript → `prepocet` |
+| `pravidla` | **`app\pravidla.js`** | **nový**: + → Skript → `pravidla` |
+
+Pak **Ctrl+S**. Nahoře nesmí svítit červená chyba.
+
+**B) Nová verze API** (kvůli verzi pravidel v pingu): Nasadit → Spravovat nasazení → tužka → Verze: **Nová verze** → Nasadit
+(viz Část 4; URL zůstává).
+
+**C) První přepočet**
+1. Tabulka → **F5** → menu **Habit tracker** má nové položky.
+2. **Habit tracker → Přepočítat Denni a Tydny**. Na testovacích datech pár sekund.
+3. Okno „Přepočet hotový“: počet řádků, čas, případně **chyby v nastavení návyků** (překlep v `dny` apod.).
+4. V tabulce přibydou listy `Denni` a `Tydny` (ochrana „jen varování“, poznámka u A1 = čas posledního přepočtu).
+
+**D) Noční přepočet**
+1. **Habit tracker → Zapnout noční přepočet**.
+2. Google chce **novou autorizaci** (skript nově spravuje spouštěče): stejný postup jako v Části 2, bod 3.
+   Po autorizaci položku menu klikni znovu → okno „Noční přepočet zapnutý“.
+3. Kontrola: editor Apps Script → vlevo **Spouštěče** (Triggers, ikona budíku) → `nocniPrepocet`, denně 3–4 h.
+- Vypnutí: **Habit tracker → Vypnout noční přepočet**.
+- Výsledky nočních běhů (i chyby): editor → **Spuštění** (Executions). Při chybě Google pošle e-mail.
+
+**E) Kontrola verze (na PC)**: `test-api.ps1` (Část 5) porovná verzi pravidel v Apps Scriptu s `app\pravidla.js`.
+`CHYBA verze pravidel` = změna `pravidla.js` se nezkopírovala do editoru, nebo chybí nová verze nasazení (krok B).
+
+**Když se změní `app\pravidla.js`** (Claude zvýší `PRAVIDLA_VERZE`): zkopírovat do souboru `pravidla` → Ctrl+S →
+nová verze nasazení → Přepočítat → `test-api.ps1`.
 
 ## Bezpečnost
 - **URL + token = plný přístup k datům.** Nikam je nevkládej (GitHub, e-mail, sdílené dokumenty).

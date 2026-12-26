@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testy přepočtu – Habit tracker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; }
+    #souhrn { font-size: 1.3rem; font-weight: bold; margin-bottom: 1rem; }
+    .ok { color: #2f6f4f; }
+    .chyba { color: #b3261e; }
+    table { border-collapse: collapse; font-size: 0.9rem; }
+    td, th { border: 1px solid #ccc; padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
+    tr.chyba td { background: #fde7e7; }
+  </style>
+</head>
+<body>
+  <h1>Testy přepočtu Denni / Tydny (simulace Apps Scriptu)</h1>
+  <p>Náhradní tabulka v paměti, vymyšlená data. Otevírat přes <code>testy\spustit-testy.cmd</code>
+     → adresa <code>/testy/prepocet.html</code>.</p>
+  <div id="souhrn">Běží…</div>
+  <div id="vysledky"></div>
+
+  <!-- Stejné soubory jako v editoru Apps Script; mock (náhradní služby Googlu) je v prepocet-testy.js -->
+  <script src="../app/pravidla.js"></script>
+  <script src="../apps-script/listy.js"></script>
+  <script src="../apps-script/api.js"></script>
+  <script src="../apps-script/prepocet.js"></script>
+  <script src="prepocet-testy.js"></script>
+</body>
+</html>
