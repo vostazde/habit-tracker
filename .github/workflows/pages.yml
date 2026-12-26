@@ -1,0 +1,51 @@
+# Nasazení appky na GitHub Pages
+#
+# Co to je: návod pro GitHub Actions = počítač na straně GitHubu, který po každém
+# nahrání (push) do větve main vezme složku app/ a zveřejní ji na
+#   https://vostazde.github.io/habit-tracker/
+# Proč: Pages bez Actions umí zveřejnit jen kořen repa nebo složku /docs,
+# naše appka je ale v app/ (a v docs/ je dokumentace).
+#
+# Průběh nasazení: GitHub → záložka Actions. Ruční spuštění: tamtéž → „Run workflow“.
+
+name: Nasazení appky na Pages
+
+on:
+  push:
+    branches: [main]
+    # Spustit jen při změně appky nebo tohoto souboru (změna dokumentace nic nenasazuje)
+    paths:
+      - 'app/**'
+      - '.github/workflows/pages.yml'
+  # Tlačítko „Run workflow“ pro ruční spuštění
+  workflow_dispatch:
+
+# Oprávnění, která úloha dostane: číst repo, zapisovat do Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Nikdy dvě nasazení najednou; rozjeté nasazení se nepřerušuje
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  nasadit:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.nasazeni.outputs.page_url }}
+    steps:
+      # 1. Stáhnout obsah repa
+      - uses: actions/checkout@v7
+      # 2. Připravit Pages (ověří, že jsou v nastavení repa zapnuté)
+      - uses: actions/configure-pages@v6
+      # 3. Zabalit složku app/ – nic jiného se nezveřejní
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app
+      # 4. Zveřejnit
+      - id: nasazeni
+        uses: actions/deploy-pages@v5
