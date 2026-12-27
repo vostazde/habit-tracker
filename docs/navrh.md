@@ -219,6 +219,54 @@ Splněno / očekáváno za dny týdne, kdy návyk platil (strop 100 %):
   | Verze | ping (GET i POST) vrací `pravidla_verze`; `test-api.ps1` ji porovná s `app/pravidla.js` |
 - Dashboard v Sheets = běžné vzorce a grafy nad `Denni` a `Tydny` → upravitelné bez AI.
 
+## 4c. Dashboard v Sheets – fáze 6 (rozhodnuto 2026-12-26)
+
+| Téma | Rozhodnuto |
+|---|---|
+| Listy | 2: **`Dashboard`** (přehled) + **`Detail`** (jeden návyk vybraný rozbalovacím seznamem) |
+| `Dashboard` | souhrn: aktuální plnění celkem + po skupinách, tento × minulý týden · tabulka návyky × posledních N týdnů v % s barevnou škálou · graf trendu % skupin / celkem po týdnech |
+| `Detail` | výběr návyku (+ období) · denní graf čísel (kroky, spánek…) + klouzavý průměr · kalendář ✓/✗ za rok |
+| Série (streak) | zatím ne (vzorcem složité; případně později do `pravidla.js`) |
+| Zdroj | jen listy `Denni`, `Tydny`, `Navyky` (ne `Zaznamy`); stav k poslednímu přepočtu (menu / noc), ne živě |
+| Vzorce | jen nad **celými sloupci** (`Denni!A:F`, `FILTER`/`QUERY`): přepočet nastavuje list přesně na velikost dat a maže řádky → pevný rozsah `A2:F500` by se zkrátil a už neroztáhl |
+| Upravitelnost | běžné vzorce, podmíněné formátování a grafy Sheets, bez skriptu → upravitelné bez AI |
+| Testovací data | vymyšlená historie od 2025-12-01 (`nastroje/generuj-historii.ps1`, přes API, id `hist-…`), `platny_od` testovacích návyků posunut na 2025-12-01 (kromě `silovy_trenink`, `plavani` – zůstávají jako test pozdějšího začátku) |
+| Přenos do ostrého Sheetu (fáze 8) | doporučeno: ostrý = kopie celé testovací tabulky (kopírování jednotlivých listů mezi tabulkami může rozbít odkazy, neověřeno) |
+
+### Implementace (2026-12-26/27, testovací Sheet)
+Vzorce v české syntaxi (`;`), postavené přes API; vše jde upravit ručně. Návod ke čtení a úpravám: `docs/navod-dashboard.md`.
+Hlídání limitů: `Dashboard!F15` ukáže ⚠ při víc než 25 návycích / 8 skupinách.
+
+**List `Dashboard`**
+| Oblast | Obsah |
+|---|---|
+| C2, E2 | poslední den v `Denni` (`=MAX(Denni!A:A)`), začátek jeho týdne (Po) |
+| B5:F14 Souhrn | Celkem + skupiny: Teď / Tento týden / Minulý týden / Změna v p. b.; čte řádky 45–53 (Teď = sloupec D, týdny = P a O) |
+| A18 | seznam návyků (`FILTER` z `Navyky`: platí v zobrazených týdnech); sloupec A (id) je skrytý; max. **25** návyků (víc → chyba #REF, přidat řádky) |
+| B–D 18:42 | skupina, název (ukončené šedě „(do d. m.)“), Teď = `plneni` z `Denni` k C2 |
+| E17:P17 | 12 týdnů (P = běžící týden); E18:P42 = `procento` z `Tydny` |
+| B46 | skupiny (`UNIQUE` ze seznamu návyků), max. **8**; D45:P53 = vážený průměr (`vaha` z `Navyky`) |
+| R4:AA56 | pomocná tabulka pro graf: 52 týdnů × Celkem + skupiny |
+| Graf trendu | čárový, R4:X56 (Celkem tlustá černá + 5 skupin); **nová skupina → v grafu přidat řadu** (Upravit graf → Řady) |
+| Barvy | podmíněné formátování: 0 % červená → 70 % žlutá → 100 % zelená; změna ▲ zeleně / ▼ červeně |
+
+**List `Detail`**
+| Oblast | Obsah |
+|---|---|
+| C3 | návyk – rozbalovací seznam z `Navyky!C2:C200` (**názvy návyků musí být jedinečné**) |
+| F3 | období: 30 / 90 / 365 dní / vše (vždy jen v době platnosti návyku) |
+| B4 | popis pravidla, platnost, období |
+| B7:F8 | Teď, tento / minulý týden, splněné dny v období (z hodnocených), průměr za den (čísla; `nula` = nezapsaný den 0, `vynechat` = jen zapsané) |
+| Graf 1 (řádek 11) | denní hodnota (sloupce), průměr za 7 dní, cíl za den (čárkovaně): čísla `pocet_dni` = hodnota ze `splneno_kdyz`, `hodnota_okno` a stav = `pocet / okno_dni` (u stavu: 1 = splněno, průměr = podíl splněných dní), `dny_v_tydnu` = plánované dny / 7 |
+| Graf 2 (řádek 27) | plnění po týdnech |
+| H42:BH49 | kalendář 53 týdnů × Po–Ne: ✓ zelená, ✗ červená (zapsaná hodnota nesplňuje), šedá = nevyplněno / nehodnoceno, prázdné = mimo platnost |
+| BK–BN | pomocná data grafu 1 (od začátku období); BP–BQ týdny; BS–BX řádky `Denni` vybraného návyku; BZ–CA parametry |
+| Velikost | list má 4000 řádků (období „vše“ ≈ 10 let) |
+
+- Stav dashboardu = poslední přepočet (Teď počítá dnešek pravidlem „dnešek jen pomáhá“ k času přepočtu).
+- Ověřeno: ruční přepočet váženého průměru (Pohyb a Celkem za týden 21. 12., Pohyb Teď) = vzorce; řádky `Denni`/`Tydny`
+  pochází z `pravidla.js` (shoda s appkou ověřena ve fázi 5).
+
 ## 5. Struktura složky
 
 ```
@@ -229,7 +277,7 @@ Habit tracker/
   apps-script/   kód API pro Sheets
   testy/         testy v prohlížeči (spustit-testy.cmd → localhost:8010): pravidla.html (pravidla.js),
                  prepocet.html (prepocet.js v simulaci Apps Scriptu)
-  nastroje/      pomocné skripty (generování ikon)
+  nastroje/      pomocné skripty (generování ikon, vymyšlená historie do testovacího Sheetu)
 ```
 
 ## 5a. Appka – fáze 3 (online, rozhodnuto 2026-12-25)
@@ -278,8 +326,8 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | 2 | Apps Script API | čtení návyků/záznamů, zápis záznamů, token – **hotovo 2026-12-25** |
 | 3 | Appka online | návyky po skupinách pro zvolený den, zápis, výběr data – **hotovo 2026-12-25** (kap. 5a) |
 | 4 | Offline + sync | IndexedDB, fronta, Service Worker, instalace na plochu – **hotovo 2026-12-26** (kap. 5b) |
-| 5 | Pravidla + plnění v % | `pravidla.js`, listy `Denni` a `Tydny` |
-| 6 | Dashboard Sheets | obsah se upřesní |
+| 5 | Pravidla + plnění v % | `pravidla.js`, listy `Denni` a `Tydny` – **hotovo 2026-12-26** (kap. 4) |
+| 6 | Dashboard Sheets | listy `Dashboard` + `Detail` – **hotovo 2026-12-27** (kap. 4c) |
 | 7 | Mini dashboard v appce | obsah se upřesní |
 | 8 | Ostrý provoz | ostrý Sheet, nový token, nasazení na telefon |
 
