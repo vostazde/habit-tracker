@@ -239,6 +239,10 @@ Hlídání limitů: `Dashboard!F15` ukáže ⚠ při víc než 25 návycích / 8
 Políčko **Přepočítat** (2026-12-27, rozhodl Zdenda: políčko místo kresby, aby šlo i v mobilu): D1 v obou listech,
 stav v F1; reaguje `priUpravePolicka` v `prepocet.js` přes instalovaný spouštěč „při úpravě“ (zapíná menu,
 limit 6 min místo 30 s u jednoduchého `onEdit`) → návod `navod-apps-script.md` Část 7.
+Varování „není zapnuté“ (2026-12-27, `Dashboard!B3`, `Detail!B2`): vzorec podle příznaků – D1 zaškrtnuté a F1 ≠
+„Přepočítávám…“ (spouštěč políčka nereaguje); poslední den dat < dnes a je po 5:00 (noční přepočet neproběhl).
+Vzorec spouštěče zjistit neumí (vlastní funkce nesmí číst spouštěče, stav uložený skriptem by v kopii tabulky lhal)
+→ hlídají se následky, funguje i po zkopírování tabulky (fáze 8).
 
 **List `Dashboard`**
 | Oblast | Obsah |

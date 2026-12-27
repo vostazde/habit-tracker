@@ -12,6 +12,13 @@ Zaznamy (zápisy z appky)
 - Proto ukazuje **stav k poslednímu přepočtu**. Čerstvý stav (třeba po zápisu v appce): zaškrtni políčko
   **◄ Přepočítat** (buňka D1 v `Dashboard` i `Detail`, jde i v mobilu) nebo menu **Habit tracker → Přepočítat Denni a Tydny**.
   Stav přepočtu se ukáže v buňce F1. Zapnutí políčka: `navod-apps-script.md` Část 7.
+- **Červené ⚠ pod nadpisem** (Dashboard řádek 3, Detail řádek 2) – vzorec hlídá dva příznaky, že něco není zapnuté:
+  | Varování | Kdy se ukáže | Co udělat |
+  |---|---|---|
+  | Políčko Přepočítat nereaguje | políčko D1 zůstalo zaškrtnuté a nic se nepřepočítává (spouštěč políčka nejspíš není zapnutý) | menu Habit tracker → Zapnout políčko Přepočítat, pak políčko odškrtni a zaškrtni znovu |
+  | Data nejsou z dneška | po 5:00 je poslední den v datech starší než dnešek (noční přepočet neproběhl) | menu Habit tracker → Zapnout noční přepočet; hned pomůže zaškrtnout Přepočítat |
+  - Vzorec nevidí do Apps Scriptu, pozná jen následky. Proto: hned po zaškrtnutí může varování na okamžik bliknout,
+    než se přepočet rozběhne (pak zmizí), a výpadek nočního přepočtu se ukáže až další den ráno.
 - Kdy byl poslední přepočet: poznámka u buňky A1 v listu `Denni` (najeď myší).
 - „Teď“ počítá dnešek pravidlem „dnešek jen pomáhá“ (ráno nic nekazí, splnění zvedne %).
 
