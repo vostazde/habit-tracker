@@ -54,8 +54,15 @@ MockList.prototype.protect = function () {
     setWarningOnly: function (b) { list.ochrana.jenVarovani = b; return this; }
   };
 };
+MockList.prototype.getName = function () { return this.nazev; };
+MockList.prototype.getParent = function () { return this.tabulka; };
 MockList.prototype.getRange = function (r, s, pocetR, pocetS) {
   var list = this;
+  if (typeof r === 'string') {          // zápis „D1“ → řádek 1, sloupec 4 (jen jedna buňka, A–Z)
+    var a1 = r;
+    s = a1.charCodeAt(0) - 64;
+    r = Number(a1.slice(1));
+  }
   pocetR = pocetR || 1; pocetS = pocetS || 1;
   if (r + pocetR - 1 > list.maxRadku || s + pocetS - 1 > list.maxSloupcu) {
     throw new Error('Rozsah mimo list ' + list.nazev + ': ř. ' + r + '+' + pocetR + ', sl. ' + s + '+' + pocetS);
@@ -82,6 +89,13 @@ MockList.prototype.getRange = function (r, s, pocetR, pocetS) {
       }
       return this;
     },
+    setValue: function (h) { this.setValues([[h]]); return this; },
+    getA1Notation: function () {
+      var a1 = String.fromCharCode(64 + s) + r;
+      return (pocetR > 1 || pocetS > 1) ? a1 + ':' + String.fromCharCode(64 + s + pocetS - 1) + (r + pocetR - 1) : a1;
+    },
+    getSheet: function () { return list; },
+    insertCheckboxes: function () { list.policka = (list.policka || []).concat(this.getA1Notation()); return this; },
     setNumberFormat: function (f) { for (var j = 0; j < pocetS; j++) list.formaty[s + j] = f; return this; },
     setFontWeight: function () { return this; },
     setNote: function (t) { list.poznamky[r + ':' + s] = t; return this; }
@@ -90,17 +104,41 @@ MockList.prototype.getRange = function (r, s, pocetR, pocetS) {
 
 function MockTabulka(listy) {
   this.listy = listy;
+  for (var n in listy) listy[n].tabulka = this;
 }
 MockTabulka.prototype.getName = function () { return 'Mock - TEST'; };
 MockTabulka.prototype.getSpreadsheetTimeZone = function () { return 'Europe/Prague'; };
 MockTabulka.prototype.getSheetByName = function (n) { return this.listy[n] || null; };
-MockTabulka.prototype.insertSheet = function (n) { this.listy[n] = new MockList(n); return this.listy[n]; };
+MockTabulka.prototype.insertSheet = function (n) {
+  this.listy[n] = new MockList(n);
+  this.listy[n].tabulka = this;
+  return this.listy[n];
+};
 
 // Služby Apps Scriptu, které prepocet.js / listy.js používají
 var MOCK_TABULKA;
+var mockOkna = [];          // titulky oken ui.alert (místo zobrazení)
 var SpreadsheetApp = {
   getActiveSpreadsheet: function () { return MOCK_TABULKA; },
-  flush: function () {}
+  flush: function () {},
+  getUi: function () {
+    return { alert: function (titulek) { mockOkna.push(titulek); }, ButtonSet: { OK: 'OK' } };
+  }
+};
+// Spouštěče: seznam { funkce, druh } v paměti
+var mockSpoustece = [];
+var ScriptApp = {
+  getProjectTriggers: function () {
+    return mockSpoustece.map(function (sp) { return { getHandlerFunction: function () { return sp.funkce; }, sp: sp }; });
+  },
+  deleteTrigger: function (t) { mockSpoustece.splice(mockSpoustece.indexOf(t.sp), 1); },
+  newTrigger: function (funkce) {
+    return { forSpreadsheet: function () {
+      return { onEdit: function () {
+        return { create: function () { mockSpoustece.push({ funkce: funkce, druh: 'onEdit' }); } };
+      } };
+    } };
+  }
 };
 var Utilities = {
   // Zjednodušené: jen formáty, které kód používá; časové pásmo = pásmo prohlížeče (stačí pro test)
@@ -245,6 +283,67 @@ bezpecne('Zámek', function () {
   try { prepocitej_(); } catch (e) { chyba = e.message; }
   zamekDrzen = false;
   test('běžící přepočet → chyba „už běží“', /už běží/.test(chyba), true);
+});
+
+// Políčko „Přepočítat“ (fáze 6): tabulka s listy Dashboard a Detail
+function tabulkaSPolickem() {
+  var listy = mockData();
+  listy.Dashboard = new MockList('Dashboard', [['', 'Habit tracker – přehled', '', false, 'Přepočítat', '']]);
+  listy.Detail = new MockList('Detail', [['', 'Detail návyku', '', false, 'Přepočítat', '']]);
+  MOCK_TABULKA = new MockTabulka(listy);
+  return listy;
+}
+// Jako by uživatel změnil buňku: zapíše hodnotu a zavolá spouštěč s událostí e
+function upravBunku(list, a1, hodnota) {
+  var rozsah = list.getRange(a1);
+  rozsah.setValue(hodnota);
+  priUpravePolicka({ range: rozsah, value: String(hodnota) });
+}
+
+bezpecne('Políčko Přepočítat', function () {
+  var listy = tabulkaSPolickem();
+  upravBunku(listy.Dashboard, 'D1', true);
+  test('zaškrtnutí v Dashboard → list Denni vznikl', !!listy.Denni, true);
+  test('políčko se samo odškrtlo', listy.Dashboard.getRange('D1').getValue(), false);
+  test('stav v Dashboard i Detail = Přepočteno…', [
+    /^Přepočteno .* s\) – chyby v Navyky: spatny/.test(listy.Dashboard.getRange('F1').getValue()),
+    listy.Detail.getRange('F1').getValue() === listy.Dashboard.getRange('F1').getValue()], [true, true]);
+  test('zámek uvolněn', zamekDrzen, false);
+
+  listy = tabulkaSPolickem();
+  upravBunku(listy.Detail, 'D1', true);
+  test('zaškrtnutí v Detail → přepočet', !!listy.Denni, true);
+
+  listy = tabulkaSPolickem();
+  upravBunku(listy.Dashboard, 'D1', false);
+  upravBunku(listy.Dashboard, 'E1', true);
+  upravBunku(listy.Navyky, 'D1', true);
+  test('odškrtnutí / jiná buňka / jiný list → nic', [!!listy.Denni, listy.Dashboard.getRange('F1').getValue()], [false, '']);
+  priUpravePolicka({ range: listy.Dashboard.getRange(1, 4, 2, 1) });
+  test('úprava víc buněk naráz (D1:D2) → nic', !!listy.Denni, false);
+  priUpravePolicka(undefined);
+  test('spuštění bez události (ručně z editoru) → nic, bez chyby', !!listy.Denni, false);
+
+  listy = tabulkaSPolickem();
+  zamekDrzen = true;   // jako by běžel jiný přepočet
+  upravBunku(listy.Dashboard, 'D1', true);
+  zamekDrzen = false;
+  test('běžící přepočet → stav „Chyba: … už běží“, políčko odškrtnuté',
+       [/^Chyba: .*už běží/.test(listy.Detail.getRange('F1').getValue()), listy.Dashboard.getRange('D1').getValue()], [true, false]);
+});
+
+bezpecne('Políčko Přepočítat – zapnutí z menu', function () {
+  var listy = tabulkaSPolickem();
+  mockSpoustece = [{ funkce: 'nocniPrepocet', druh: 'cas' }];
+  mockOkna = [];
+  zapniPolickoPrepocitat();
+  zapniPolickoPrepocitat();   // podruhé nesmí vzniknout druhý spouštěč
+  test('spouštěče: noční zůstal + 1× při úpravě', mockSpoustece.map(function (s) { return s.funkce + '/' + s.druh; }),
+       ['nocniPrepocet/cas', 'priUpravePolicka/onEdit']);
+  test('políčko vloženo do D1 v obou listech', [listy.Dashboard.policka, listy.Detail.policka], [['D1', 'D1'], ['D1', 'D1']]);
+  test('okno s potvrzením', mockOkna[0], 'Políčko Přepočítat zapnuté');
+  vypniPolickoPrepocitat();
+  test('vypnutí: zůstal jen noční', mockSpoustece.map(function (s) { return s.funkce; }), ['nocniPrepocet']);
 });
 
 bezpecne('Ping', function () {

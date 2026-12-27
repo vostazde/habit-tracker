@@ -209,7 +209,7 @@ Splněno / očekáváno za dny týdne, kdy návyk platil (strop 100 %):
   | Co | Jak |
   |---|---|
   | Soubory v editoru | `prepocet` (← `apps-script/prepocet.js`), `pravidla` (← `app/pravidla.js`) |
-  | Menu „Habit tracker“ | Přepočítat Denni a Tydny · Zapnout / Vypnout noční přepočet · Nový token API… |
+  | Menu „Habit tracker“ | Přepočítat Denni a Tydny · Zapnout / Vypnout noční přepočet · Zapnout / Vypnout políčko Přepočítat (fáze 6) · Nový token API… |
   | Přepočet | čte Navyky + Zaznamy přes `listy.js` (stejná data jako appka) → `Pravidla.denniRadky` / `tydenniRadky` → celý list přepíše |
   | Zápis | list přesně na velikost dat (limit buněk tabulky), formáty před zápisem (`tyden` jako text, datum jako pořadové číslo + formát `yyyy-mm-dd`, % formát `0%`), po 5000 řádcích |
   | Nový list | vznikne sám; ukotvená hlavička, ochrana „jen varování“, poznámka u A1 = čas a verze posledního přepočtu |
@@ -236,6 +236,9 @@ Splněno / očekáváno za dny týdne, kdy návyk platil (strop 100 %):
 ### Implementace (2026-12-26/27, testovací Sheet)
 Vzorce v české syntaxi (`;`), postavené přes API; vše jde upravit ručně. Návod ke čtení a úpravám: `docs/navod-dashboard.md`.
 Hlídání limitů: `Dashboard!F15` ukáže ⚠ při víc než 25 návycích / 8 skupinách.
+Políčko **Přepočítat** (2026-12-27, rozhodl Zdenda: políčko místo kresby, aby šlo i v mobilu): D1 v obou listech,
+stav v F1; reaguje `priUpravePolicka` v `prepocet.js` přes instalovaný spouštěč „při úpravě“ (zapíná menu,
+limit 6 min místo 30 s u jednoduchého `onEdit`) → návod `navod-apps-script.md` Část 7.
 
 **List `Dashboard`**
 | Oblast | Obsah |

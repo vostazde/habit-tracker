@@ -9,7 +9,9 @@ Zaznamy (zápisy z appky)
                                                                    └─ vzorce ──► Dashboard, Detail
 ```
 - Dashboard **nepočítá z `Zaznamy`**, jen čte hotové listy `Denni` a `Tydny`.
-- Proto ukazuje **stav k poslednímu přepočtu**. Čerstvý stav (třeba po zápisu v appce): **Habit tracker → Přepočítat Denni a Tydny**.
+- Proto ukazuje **stav k poslednímu přepočtu**. Čerstvý stav (třeba po zápisu v appce): zaškrtni políčko
+  **◄ Přepočítat** (buňka D1 v `Dashboard` i `Detail`, jde i v mobilu) nebo menu **Habit tracker → Přepočítat Denni a Tydny**.
+  Stav přepočtu se ukáže v buňce F1. Zapnutí políčka: `navod-apps-script.md` Část 7.
 - Kdy byl poslední přepočet: poznámka u buňky A1 v listu `Denni` (najeď myší).
 - „Teď“ počítá dnešek pravidlem „dnešek jen pomáhá“ (ráno nic nekazí, splnění zvedne %).
 
@@ -85,4 +87,5 @@ Kalendář: **✓ zelená** splněno · **✗ červená** zapsaná hodnota nespl
 ## Přenos do ostré tabulky (fáze 8)
 Doporučení: ostrá tabulka = **kopie celé testovací** (Soubor → Vytvořit kopii) → smazat testovací data v `Zaznamy`,
 upravit `Navyky` → nový skript a token (viz `navod-apps-script.md`). Dashboard se zkopíruje i s grafy.
+Spouštěče se nekopírují → v ostré tabulce znovu zapnout z menu noční přepočet i políčko Přepočítat.
 Kopírovat jen jednotlivé listy do jiné tabulky se nedoporučuje (odkazy na jiné listy se můžou rozbít – neověřeno).

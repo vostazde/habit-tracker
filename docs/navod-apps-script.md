@@ -112,8 +112,37 @@ Pak **Ctrl+S**. Nahoře nesmí svítit červená chyba.
 **Když se změní `app\pravidla.js`** (Claude zvýší `PRAVIDLA_VERZE`): zkopírovat do souboru `pravidla` → Ctrl+S →
 nová verze nasazení → Přepočítat → `test-api.ps1`.
 
+## Část 7: Políčko „Přepočítat“ v listech Dashboard a Detail (fáze 6, cca 5 min)
+V buňce **D1** listů `Dashboard` a `Detail` je zaškrtávací políčko. Zaškrtnutí spustí přepočet `Denni` a `Tydny`
+(i v mobilní aplikaci Sheets, kde menu Habit tracker není), políčko se samo odškrtne a v buňce **F1** se ukáže stav
+(„Přepočítávám…“ → „Přepočteno 27. 12. 10:32 (4 s)“ nebo „Chyba: …“).
+
+**A) Kód do editoru** (tabulka → Rozšíření → Apps Script)
+| Soubor v editoru | Obsah z | Co |
+|---|---|---|
+| `prepocet` | `apps-script\prepocet.js` | nahradit celý obsah (nová funkce `priUpravePolicka`) |
+| `menu` | `apps-script\menu.js` | nahradit (2 nové položky menu) |
+
+Pak **Ctrl+S**. Nové nasazení API **není** potřeba (API se nemění).
+
+**B) Zapnout** – **nutné**: samotný kód nestačí, bez tohoto kroku zaškrtnutí nic neudělá (políčko zůstane zaškrtnuté, F1 prázdné)
+1. Tabulka → **F5** → **Habit tracker → Zapnout políčko Přepočítat (Dashboard, Detail)**.
+2. Pokud Google chce autorizaci: stejný postup jako v Části 2, bod 3; pak položku menu klikni znovu.
+3. Okno „Políčko Přepočítat zapnuté“. Kontrola: editor → **Spouštěče** → `priUpravePolicka`, „Při úpravě“
+   (vedle `nocniPrepocet`).
+
+**C) Vyzkoušet**: Dashboard → zaškrtnout D1 → v F1 „Přepočítávám…“, po pár sekundách „Přepočteno …“, políčko odškrtnuté.
+Totéž v mobilní aplikaci Google Sheets.
+
+- Vypnutí: **Habit tracker → Vypnout políčko Přepočítat** (políčko zůstane, nic nespustí).
+- Proč spouštěč z menu a ne automaticky: jednoduchý spouštěč `onEdit` smí běžet jen 30 s, instalovaný až 6 min
+  (rezerva pro roky historie). Spouštěč běží pod účtem, který ho zapnul.
+- Spouštěč se zavolá po každé ruční úpravě tabulky, ale mimo D1 v těchto dvou listech hned skončí. Zápisy z appky
+  (přes API) ho nespouštějí.
+
 ## Bezpečnost
 - **URL + token = plný přístup k datům.** Nikam je nevkládej (GitHub, e-mail, sdílené dokumenty).
 - Únik tokenu → **Habit tracker → Nový token API…** (starý okamžitě přestane platit).
 - Ostrá tabulka (fáze 8) dostane vlastní kopii skriptu, vlastní nasazení a **nový** token.
+  Kopie tabulky **nepřenese spouštěče** → v ostré tabulce znovu z menu: Zapnout noční přepočet + Zapnout políčko Přepočítat.
 - Protokol běhů: editor Apps Script → **Spuštění** (Executions), tam jsou i nečekané chyby.

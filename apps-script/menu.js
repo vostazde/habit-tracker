@@ -13,6 +13,9 @@ function onOpen() {
     .addItem('Zapnout noční přepočet', 'zapniNocniPrepocet')
     .addItem('Vypnout noční přepočet', 'vypniNocniPrepocet')
     .addSeparator()
+    .addItem('Zapnout políčko Přepočítat (Dashboard, Detail)', 'zapniPolickoPrepocitat')
+    .addItem('Vypnout políčko Přepočítat', 'vypniPolickoPrepocitat')
+    .addSeparator()
     .addItem('Nový token API…', 'novyToken')
     .addToUi();
 }

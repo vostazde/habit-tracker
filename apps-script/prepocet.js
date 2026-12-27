@@ -7,7 +7,9 @@
  *
  * Kdy se přepočítá:
  *   - menu Habit tracker → Přepočítat Denni a Tydny (s výsledkem v okně),
- *   - každou noc (spouštěč zapnutý přes menu Habit tracker → Zapnout noční přepočet).
+ *   - každou noc (spouštěč zapnutý přes menu Habit tracker → Zapnout noční přepočet),
+ *   - zaškrtnutím políčka „Přepočítat“ v listech Dashboard a Detail (fáze 6; spouštěč zapnutý přes
+ *     menu Habit tracker → Zapnout políčko Přepočítat) – funguje i v mobilní aplikaci Sheets.
  *
  * Listy Denni a Tydny jsou výsledek výpočtu → ručně je neupravovat (příští přepočet změny přepíše).
  * Když list chybí, vytvoří se (s ochranou „jen varování“).
@@ -19,6 +21,16 @@ var LIST_TYDNY = 'Tydny';
 /** Funkce, kterou spouští noční spouštěč, a hodina spuštění (časové pásmo tabulky). */
 var NOCNI_FUNKCE = 'nocniPrepocet';
 var NOCNI_HODINA = 3;
+
+/**
+ * Políčko „Přepočítat“ (fáze 6): v kterých listech, ve které buňce, kam psát stav.
+ * Na zaškrtnutí reaguje funkce POLICKO_FUNKCE přes instalovaný spouštěč „při úpravě“.
+ * (Ne jednoduchý onEdit(): ten smí běžet jen 30 s, instalovaný spouštěč až 6 min – rezerva pro velkou historii.)
+ */
+var POLICKO_FUNKCE = 'priUpravePolicka';
+var POLICKO_LISTY = ['Dashboard', 'Detail'];
+var POLICKO_BUNKA = 'D1';   // zaškrtávací políčko
+var POLICKO_STAV = 'F1';    // sem se píše „Přepočítávám…“ / „Přepočteno …“ / „Chyba: …“
 
 /** Kolik řádků zapsat do listu najednou (velké zápisy po částech jsou spolehlivější). */
 var RADKU_NAJEDNOU = 5000;
@@ -68,6 +80,40 @@ function prepocitejZMenu() {
 /** Noční spouštěč: bez oken (nikdo se nedívá); chyba se zapíše do protokolu Apps Scriptu (Spuštění). */
 function nocniPrepocet() {
   prepocitej_();
+}
+
+/**
+ * Spouštěč „při úpravě“: Google ji zavolá po KAŽDÉ ruční změně v tabulce (e = co se změnilo).
+ * Přepočítá jen po zaškrtnutí políčka POLICKO_BUNKA v listu Dashboard nebo Detail, jinak hned skončí.
+ * Bez oken (v mobilní aplikaci se nezobrazí) → stav se píše do buňky POLICKO_STAV v obou listech.
+ */
+function priUpravePolicka(e) {
+  var bunka = e && e.range;
+  if (!bunka || bunka.getA1Notation() !== POLICKO_BUNKA) return;    // jiná buňka (nebo víc buněk)
+  if (POLICKO_LISTY.indexOf(bunka.getSheet().getName()) < 0) return;   // jiný list
+  if (bunka.getValue() !== true) return;                               // odškrtnutí nic nespouští
+
+  var tabulka = bunka.getSheet().getParent();
+  napisStavPolicka_(tabulka, 'Přepočítávám…');
+  SpreadsheetApp.flush();   // ukázat stav hned, ne až po přepočtu
+  try {
+    var v = prepocitej_();
+    var cas = Utilities.formatDate(new Date(), tabulka.getSpreadsheetTimeZone(), 'd. M. H:mm');
+    napisStavPolicka_(tabulka, 'Přepočteno ' + cas + ' (' + v.sekund + ' s)' +
+      (v.chyby.length > 0 ? ' – chyby v Navyky: ' + v.chyby.join('; ') : ''));
+  } catch (chyba) {
+    napisStavPolicka_(tabulka, 'Chyba: ' + chyba.message);
+  } finally {
+    bunka.setValue(false);  // políčko se samo odškrtne → připravené na příště
+  }
+}
+
+/** Zapíše text stavu do buňky POLICKO_STAV ve všech listech s políčkem (které v tabulce jsou). */
+function napisStavPolicka_(tabulka, text) {
+  POLICKO_LISTY.forEach(function (nazev) {
+    var list = tabulka.getSheetByName(nazev);
+    if (list) list.getRange(POLICKO_STAV).setValue(text);
+  });
 }
 
 
@@ -199,7 +245,7 @@ function naSeriove_(datum) {
 
 /** Zapne každodenní přepočet kolem 3:00 (časové pásmo tabulky). Dvojí zapnutí nevadí. */
 function zapniNocniPrepocet() {
-  smazNocniSpoustece_();
+  smazSpoustece_(NOCNI_FUNKCE);
   ScriptApp.newTrigger(NOCNI_FUNKCE)
     .timeBased()
     .everyDays(1)
@@ -213,16 +259,52 @@ function zapniNocniPrepocet() {
 
 /** Vypne noční přepočet. */
 function vypniNocniPrepocet() {
-  var pocet = smazNocniSpoustece_();
+  var pocet = smazSpoustece_(NOCNI_FUNKCE);
   SpreadsheetApp.getUi().alert('Noční přepočet',
     pocet > 0 ? 'Vypnutý.' : 'Nebyl zapnutý.', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
-/** Smaže všechny spouštěče noční funkce; vrací jejich počet. */
-function smazNocniSpoustece_() {
+
+// =====================================================================
+// Políčko „Přepočítat“ v listech Dashboard a Detail (zapnout / vypnout z menu)
+// =====================================================================
+
+/**
+ * Zapne spouštěč „při úpravě“ pro políčko a do listů Dashboard a Detail vloží zaškrtávací políčko
+ * (když tam už je, nevadí). Dvojí zapnutí nevadí.
+ */
+function zapniPolickoPrepocitat() {
+  var tabulka = SpreadsheetApp.getActiveSpreadsheet();
+  smazSpoustece_(POLICKO_FUNKCE);
+  ScriptApp.newTrigger(POLICKO_FUNKCE).forSpreadsheet(tabulka).onEdit().create();
+
+  var listy = [];
+  POLICKO_LISTY.forEach(function (nazev) {
+    var list = tabulka.getSheetByName(nazev);
+    if (!list) return;
+    list.getRange(POLICKO_BUNKA).insertCheckboxes().setValue(false);
+    listy.push(nazev);
+  });
+  SpreadsheetApp.getUi().alert('Políčko Přepočítat zapnuté',
+    'Zaškrtnutím políčka ' + POLICKO_BUNKA + ' v listu ' + (listy.join(' nebo ') || '(listy nenalezeny)') +
+    ' se přepočítají listy Denni a Tydny. Stav se ukáže v buňce ' + POLICKO_STAV + '.\n' +
+    'Kontrola: editor Apps Script → Spouštěče (ikona budíku) → ' + POLICKO_FUNKCE + ', „Při úpravě“.',
+    SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/** Vypne spouštěč políčka (políčko v listech zůstane, jen nic nespustí). */
+function vypniPolickoPrepocitat() {
+  var pocet = smazSpoustece_(POLICKO_FUNKCE);
+  SpreadsheetApp.getUi().alert('Políčko Přepočítat',
+    pocet > 0 ? 'Vypnuté (zaškrtnutí teď nic nespustí).' : 'Nebylo zapnuté.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+
+/** Smaže všechny spouštěče dané funkce (název funkce jako text); vrací jejich počet. */
+function smazSpoustece_(funkce) {
   var pocet = 0;
   ScriptApp.getProjectTriggers().forEach(function (s) {
-    if (s.getHandlerFunction() === NOCNI_FUNKCE) {
+    if (s.getHandlerFunction() === funkce) {
       ScriptApp.deleteTrigger(s);
       pocet++;
     }
