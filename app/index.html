@@ -28,6 +28,12 @@
     <span id="stav-odesilani" class="stav-odesilani" hidden></span>
   </header>
 
+  <!-- ===== Záložky Den / Přehled (jen na těchto dvou obrazovkách) ===== -->
+  <nav id="zalozky" class="zalozky">
+    <button id="tab-den" class="zalozka aktivni">Den</button>
+    <button id="tab-prehled" class="zalozka">Přehled</button>
+  </nav>
+
   <!-- ===== Obrazovka „Den“: návyky pro zvolený den ===== -->
   <main id="obrazovka-den">
     <nav class="vyber-data">
@@ -43,6 +49,20 @@
 
     <!-- Sem app.js vykreslí skupiny a návyky -->
     <div id="seznam-navyku"></div>
+  </main>
+
+  <!-- ===== Obrazovka „Přehled“ (fáze 7): vše k dnešku; obsah vykreslí prehled.js ===== -->
+  <main id="obrazovka-prehled" hidden>
+    <div id="prehled"></div>
+  </main>
+
+  <!-- ===== Obrazovka „Detail návyku“ (fáze 7): otevře se klepnutím na návyk v Přehledu ===== -->
+  <main id="obrazovka-detail" hidden>
+    <nav class="detail-lista">
+      <button id="tl-detail-zpet" class="tl-sipka" aria-label="Zpět na Přehled">◀</button>
+      <h2 id="detail-nazev"></h2>
+    </nav>
+    <div id="detail-navyku"></div>
   </main>
 
   <!-- ===== Obrazovka „Nastavení“ ===== -->
@@ -73,11 +93,13 @@
   <!-- Krátké zprávy dole (uloženo, chyba…) -->
   <div id="zprava" class="zprava" hidden></div>
 
-  <!-- Skripty: pořadí je důležité (data.js používá db.js a pravidla.js, app.js používá všechny) -->
+  <!-- Skripty: pořadí je důležité (data.js používá db.js a pravidla.js, app.js používá všechny
+       a na konci spustí appku; prehled.js jen definuje funkce, které volá app.js) -->
   <script src="api.js"></script>
   <script src="db.js"></script>
   <script src="pravidla.js"></script>
   <script src="data.js"></script>
+  <script src="prehled.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -5,18 +5,26 @@
  *           Data     (data.js)     – data v paměti + stav návyku pro den (ukládá je přes db.js)
  *           Pravidla (pravidla.js) – výpočty: splnění, plnění v % (stejné jako v Apps Scriptu)
  *           Db       (db.js)       – trvalé úložiště v telefonu (IndexedDB)
+ *           prehled.js             – obrazovky Přehled a Detail návyku (fáze 7)
  *
  * Princip: kdykoli se něco změní (jiný den, nový záznam, načtení), zavolá se
- * vykresliDen(), která celý seznam návyků postaví znovu podle aktuálních dat.
+ * prekresli(), která právě zobrazenou obrazovku postaví znovu podle aktuálních dat.
  * Je to jednoduché a pro 10–30 návyků dost rychlé.
  */
 
 // ----- Stav obrazovky -----
 var stav = {
-  den: dnes(),        // zvolený den "RRRR-MM-DD"
+  obrazovka: 'den',   // zobrazená obrazovka: 'den' / 'prehled' / 'detail' / 'nastaveni'
+  den: dnes(),        // zvolený den "RRRR-MM-DD" (obrazovka Den)
   rozbaleny: null,    // id číselného návyku s rozbaleným detailem (nebo null)
   pracuji: false,     // právě běží požadavek na server (odesílání / načítání) → další počká
-  offline: !navigator.onLine   // bez spojení se serverem (telefon bez sítě, nebo poslední pokus selhal)
+  offline: !navigator.onLine,  // bez spojení se serverem (telefon bez sítě, nebo poslední pokus selhal)
+  // Přehled a Detail návyku (fáze 7, prehled.js)
+  pohled: 'tydny',    // seznam návyků v Přehledu: 'tydny' (% po týdnech) / 'dny' (✓/✗ po dnech)
+  skupinaVGrafu: null,// skupina klepnutá v souhrnu → její čára v grafu (null = jen Celkem)
+  naRadeDrive: [],    // id návyků, které byly v „Na řadě dnes“ od otevření Přehledu (zůstanou, i když je splníš)
+  detailNavyk: null,  // id návyku na obrazovce Detail
+  obdobi: 30          // období v Detailu: 30 / 90 / 365 dní
 };
 
 // Jak často zkoušet spojení znovu, když jsme offline, ale telefon tvrdí, že síť má
@@ -181,7 +189,7 @@ async function nactiAZobraz(vse) {
   if (!navigator.onLine) {
     nastavOffline(true);
     if (vse) ukazZpravu(zpravaOffline);
-    vykresliDen();
+    prekresli();
     return;
   }
   var odeslano = await odesliCekajici();
@@ -208,7 +216,7 @@ async function nactiAZobraz(vse) {
   } finally {
     nastavPraci(false);
     vykresliHlavicku();
-    vykresliDen();
+    prekresli();
   }
   // Kdyby se během načítání klepalo, odeslat i to
   odesliCekajici();
@@ -226,7 +234,7 @@ async function nactiAZobraz(vse) {
 function zapis(noveZaznamy) {
   Data.pridejCekajici(noveZaznamy);
   vykresliHlavicku();
-  vykresliDen();
+  prekresli();
   odesliCekajici();
 }
 
@@ -276,7 +284,7 @@ async function odesliCekajici() {
   } finally {
     nastavPraci(false);
     vykresliHlavicku();
-    vykresliDen();
+    prekresli();
   }
   return vysledek;
 }
@@ -307,7 +315,7 @@ async function synchronizuj() {
   } finally {
     nastavPraci(false);
     vykresliHlavicku();
-    vykresliDen();
+    prekresli();
   }
   odesliCekajici();   // co se mezitím naklikalo
 }
@@ -315,29 +323,30 @@ async function synchronizuj() {
 /**
  * Stavový návyk: klepnutí na zaškrtávací tlačítko. Stavy se točí dokola:
  *   nevyplněno → ✓ splněno (1) → ✗ nesplněno (0) → nevyplněno → …
+ * den = ke kterému dni zápis patří (obrazovka Den: zvolený den, Přehled: dnešek).
  */
-function klikStav(navyk) {
-  var s = Data.stavNavyku(navyk, stav.den, dnes());
+function klikStav(navyk, den) {
+  var s = Data.stavNavyku(navyk, den, dnes());
   if (s.hodnota === null) {
-    zapis([Data.novyZaznam(navyk.id, stav.den, 1)]);
+    zapis([Data.novyZaznam(navyk.id, den, 1)]);
   } else if (s.hodnota === 1) {
-    zapis([Data.novyZaznam(navyk.id, stav.den, 0)]);
+    zapis([Data.novyZaznam(navyk.id, den, 0)]);
   } else {
     // Z ✗ zpět na nevyplněno = zrušit všechny platné záznamy dne
     zapis(s.zaznamy.map(Data.rusiciZaznam));
   }
 }
 
-/** Číselný návyk: uložit hodnotu z pole. */
-function pridejCislo(navyk, pole) {
+/** Číselný návyk: uložit hodnotu z pole k danému dni. */
+function pridejCislo(navyk, pole, den) {
   var hodnota = prectiCislo(pole.value);
   if (hodnota === null) {
     ukazZpravu('Zadej číslo (např. 7,5).', true);
     pole.focus();
     return;
   }
-  pole.value = '';   // vyprázdnit, ať se hodnota po překreslení neobnoví (viz vykresliDen)
-  zapis([Data.novyZaznam(navyk.id, stav.den, hodnota)]);
+  pole.value = '';   // vyprázdnit, ať se hodnota po překreslení neobnoví (viz prekresli)
+  zapis([Data.novyZaznam(navyk.id, den, hodnota)]);
 }
 
 /** Zrušit jeden konkrétní záznam (× v detailu číselného návyku). */
@@ -369,6 +378,29 @@ function vykresliHlavicku() {
   cekani.classList.toggle('chyba', !stav.pracuji && !stav.offline);
 }
 
+/**
+ * Překreslí právě zobrazenou obrazovku (po zápisu, načtení, odeslání…).
+ * Rozepsané číslo v rozbaleném detailu si zapamatuje a vrátí: překreslení může přijít
+ * kdykoli (dokončené odesílání na pozadí) a nesmí smazat, co právě píšeš.
+ */
+function prekresli() {
+  var starePole = document.querySelector('.detail input');
+  var rozepsano = starePole ? { navyk: starePole.dataset.navyk, text: starePole.value,
+                                fokus: document.activeElement === starePole } : null;
+
+  if (stav.obrazovka === 'den') vykresliDen();
+  else if (stav.obrazovka === 'prehled') vykresliPrehled();   // prehled.js
+  else if (stav.obrazovka === 'detail') vykresliDetail();     // prehled.js
+  else return;                                                 // Nastavení se nepřekresluje
+
+  // Vrátit rozepsané číslo (jen když je rozbalený pořád stejný návyk)
+  var novePole = document.querySelector('.detail input');
+  if (rozepsano && novePole && novePole.dataset.navyk === rozepsano.navyk) {
+    novePole.value = rozepsano.text;
+    if (rozepsano.fokus) novePole.focus();
+  }
+}
+
 function vykresliDen() {
   var dnesni = dnes();
 
@@ -380,12 +412,6 @@ function vykresliDen() {
   $('tl-dnes').disabled = stav.den === dnesni;
 
   // --- Seznam návyků ---
-  // Rozepsané číslo v rozbaleném detailu si zapamatovat: překreslení může přijít
-  // kdykoli (dokončené odesílání na pozadí) a nesmí smazat, co právě píšeš.
-  var starePole = document.querySelector('.detail input');
-  var rozepsano = starePole ? { navyk: starePole.dataset.navyk, text: starePole.value,
-                                fokus: document.activeElement === starePole } : null;
-
   var seznam = $('seznam-navyku');
   seznam.replaceChildren();   // smazat starý obsah
 
@@ -409,7 +435,7 @@ function vykresliDen() {
     skupina.navyky.forEach(function (navyk) {
       var s = Data.stavNavyku(navyk, stav.den, dnesni);
       proSkupinu.push({ vaha: navyk.vaha, plneni: s.plneni });
-      ul.append(navyk.typ === 'stav' ? radekStav(navyk, s) : radekCislo(navyk, s));
+      ul.append(radekNavyku(navyk, s, stav.den));
     });
     var plneniSkupiny = Pravidla.plneniSkupiny(proSkupinu);
     seznam.append(el('section', { className: 'skupina' },
@@ -418,13 +444,14 @@ function vykresliDen() {
           textPlneni(plneniSkupiny))),
       ul));
   });
+}
 
-  // Vrátit rozepsané číslo (jen když je rozbalený pořád stejný návyk)
-  var novePole = document.querySelector('.detail input');
-  if (rozepsano && novePole && novePole.dataset.navyk === rozepsano.navyk) {
-    novePole.value = rozepsano.text;
-    if (rozepsano.fokus) novePole.focus();
-  }
+/**
+ * Řádek návyku se zápisem k danému dni (obrazovka Den i „Na řadě dnes“ v Přehledu):
+ * stav = zaškrtávací tlačítko, číslo = rozbalovací detail. s = Data.stavNavyku(navyk, den, dnes).
+ */
+function radekNavyku(navyk, s, den) {
+  return navyk.typ === 'stav' ? radekStav(navyk, s, den) : radekCislo(navyk, s, den);
 }
 
 /** CSS třídy řádku: barva dne (zelená / červená / nic) + šedý neplánovaný den (dny_v_tydnu). */
@@ -454,7 +481,7 @@ function nazevSPlnenim(navyk, s) {
 }
 
 /** Řádek stavového návyku: název + jedno zaškrtávací tlačítko (prázdné / ✓ / ✗). */
-function radekStav(navyk, s) {
+function radekStav(navyk, s, den) {
 
   // Podle denní hodnoty: znak v tlačítku, CSS třída (barva) a popis pro čtečky
   var vzhled = s.hodnota === 1 ? { znak: '✓', trida: ' ano', popis: 'splněno' }
@@ -465,7 +492,7 @@ function radekStav(navyk, s) {
     className: 'tl-zaskrt' + vzhled.trida,
     title: 'Klepnutím přepnout: nevyplněno → splněno → nesplněno',
     ariaLabel: navyk.nazev + ': ' + vzhled.popis,
-    onclick: function () { klikStav(navyk); }
+    onclick: function () { klikStav(navyk, den); }
   }, vzhled.znak);
 
   return el('li', { className: tridaRadku(s) },
@@ -475,7 +502,7 @@ function radekStav(navyk, s) {
 }
 
 /** Řádek číselného návyku: název + denní hodnota; klepnutím se rozbalí detail. */
-function radekCislo(navyk, s) {
+function radekCislo(navyk, s, den) {
   var jednotka = navyk.jednotka ? ' ' + navyk.jednotka : '';
   var rozbaleno = stav.rozbaleny === navyk.id;
 
@@ -483,7 +510,7 @@ function radekCislo(navyk, s) {
     className: 'radek radek-cislo',
     onclick: function () {
       stav.rozbaleny = rozbaleno ? null : navyk.id;
-      vykresliDen();
+      prekresli();
       if (!rozbaleno) {
         var pole = document.querySelector('.detail input');
         if (pole) pole.focus();
@@ -496,12 +523,12 @@ function radekCislo(navyk, s) {
     el('span', { className: 'sipka' }, rozbaleno ? '▴' : '▾'));
 
   var li = el('li', { className: tridaRadku(s) }, hlavni);
-  if (rozbaleno) li.append(detailCislo(navyk, s, jednotka));
+  if (rozbaleno) li.append(detailCislo(navyk, s, jednotka, den));
   return li;
 }
 
-/** Rozbalený detail: záznamy dne (s ×) + pole pro novou hodnotu. */
-function detailCislo(navyk, s, jednotka) {
+/** Rozbalený detail: záznamy dne (s ×) + pole pro novou hodnotu k danému dni. */
+function detailCislo(navyk, s, jednotka, den) {
   var detail = el('div', { className: 'detail' });
 
   // Záznamy dne
@@ -534,12 +561,12 @@ function detailCislo(navyk, s, jednotka) {
   var pole = el('input', {
     type: 'text', inputMode: 'decimal', placeholder: 'hodnota' + jednotka,
     autocomplete: 'off',
-    onkeydown: function (e) { if (e.key === 'Enter') pridejCislo(navyk, pole); }
+    onkeydown: function (e) { if (e.key === 'Enter') pridejCislo(navyk, pole, den); }
   });
   pole.dataset.navyk = navyk.id;   // ke kterému návyku pole patří (kvůli obnově po překreslení)
   var text = navyk.agregace_den === 'soucet' ? 'Přidat' : 'Uložit';
   detail.append(el('div', { className: 'zadani' }, pole,
-    el('button', { className: 'tl-hlavni', onclick: function () { pridejCislo(navyk, pole); } }, text)));
+    el('button', { className: 'tl-hlavni', onclick: function () { pridejCislo(navyk, pole, den); } }, text)));
 
   return detail;
 }
@@ -549,13 +576,32 @@ function detailCislo(navyk, s, jednotka) {
 // Obrazovka „Nastavení“
 // =====================================================================
 
+/**
+ * Přepne na obrazovku 'den' / 'prehled' / 'detail' / 'nastaveni' a vykreslí ji.
+ * Záložky Den / Přehled jsou vidět jen na těch dvou obrazovkách.
+ */
+function ukazObrazovku(nazev) {
+  if (nazev === 'prehled' && stav.obrazovka !== 'prehled' && stav.obrazovka !== 'detail') {
+    stav.naRadeDrive = [];   // nový příchod do Přehledu → „Na řadě dnes“ začne znovu
+  }
+  if (nazev !== stav.obrazovka) stav.rozbaleny = null;
+  stav.obrazovka = nazev;
+  ['den', 'prehled', 'detail', 'nastaveni'].forEach(function (n) {
+    $('obrazovka-' + n).hidden = n !== nazev;
+  });
+  $('zalozky').hidden = nazev !== 'den' && nazev !== 'prehled';
+  $('tab-den').classList.toggle('aktivni', nazev === 'den');
+  $('tab-prehled').classList.toggle('aktivni', nazev === 'prehled');
+  window.scrollTo(0, 0);
+  prekresli();
+}
+
 function ukazNastaveni() {
   var n = Api.nactiNastaveni();
   $('vstup-url').value = n.url;
   $('vstup-token').value = n.token;
   $('vysledek-nastaveni').textContent = '';
-  $('obrazovka-den').hidden = true;
-  $('obrazovka-nastaveni').hidden = false;
+  ukazObrazovku('nastaveni');
   ukazVerzi();
 }
 
@@ -574,9 +620,7 @@ async function ukazVerzi() {
 }
 
 function ukazDen() {
-  $('obrazovka-nastaveni').hidden = true;
-  $('obrazovka-den').hidden = false;
-  vykresliDen();
+  ukazObrazovku('den');
 }
 
 /** Uložit adresu + token a hned ověřit: ping (adresa) → načtení dat (token). */
@@ -629,7 +673,7 @@ function zmenDen(novy) {
   if (!novy || novy > dnes()) return;
   stav.den = novy;
   stav.rozbaleny = null;
-  vykresliDen();
+  prekresli();
 }
 
 $('tl-den-zpet').onclick = function () { zmenDen(posunDen(stav.den, -1)); };
@@ -637,9 +681,15 @@ $('tl-den-vpred').onclick = function () { zmenDen(posunDen(stav.den, 1)); };
 $('tl-dnes').onclick = function () { zmenDen(dnes()); };
 $('vstup-datum').onchange = function () { zmenDen(this.value); };
 
-$('tl-obnovit').onclick = function () { ukazDen(); nactiAZobraz(true); };
+$('tl-obnovit').onclick = function () {
+  if (stav.obrazovka === 'nastaveni') ukazDen();
+  nactiAZobraz(true);
+};
 $('tl-nastaveni').onclick = ukazNastaveni;
 $('tl-zpet').onclick = ukazDen;
+$('tab-den').onclick = ukazDen;
+$('tab-prehled').onclick = function () { ukazObrazovku('prehled'); };
+$('tl-detail-zpet').onclick = function () { ukazObrazovku('prehled'); };
 $('tl-ulozit-nastaveni').onclick = ulozNastaveni;
 
 // Návrat do appky (přepnutí z jiné aplikace) → odeslat čekající a dotáhnout nové záznamy
@@ -697,7 +747,7 @@ async function start() {
     return;
   }
   vykresliHlavicku();
-  vykresliDen();
+  prekresli();
   nactiAZobraz(!mameKopii);
 }
 

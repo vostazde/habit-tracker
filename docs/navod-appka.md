@@ -52,6 +52,23 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
   Smaže je jen „Vymazat data webu“ v Chrome – neodeslané zápisy by se tím ztratily.
 - `localhost:8000` a online verze (`vostazde.github.io`) mají každá vlastní uložená data i token.
 
+## Obrazovka Přehled (fáze 7)
+Záložka **Přehled** pod hlavičkou. Vše je **k dnešku** (ne ke dni zvolenému na obrazovce Den) a počítá se z dat
+v telefonu → funguje i offline a zahrnuje i neodeslané zápisy. Sheets (`Dashboard`) ukazuje stav k poslednímu přepočtu,
+takže se čísla mohou lišit o zápisy od přepočtu.
+
+| Blok | Co ukazuje / co jde |
+|---|---|
+| **Na řadě dnes** | návyky, kterým by dnešní splnění zvedlo % (dnes nesplněné, platné, u `dny_v_tydnu` jen plánovaný den). Červeně „bez dneška klesne“ = dnes vypadne splněný den z okna; „chybí …“ = kolik zbývá do cíle (součet za okno nebo za den); „→ X %“ = plnění po splnění. **Zapisuje se přímo tady** (✓ / rozbalení čísla), vždy k dnešku. Splněný návyk zůstane v seznamu, dokud Přehled neopustíš (jde vrátit). Bez alkoholu se neukazuje (nezapsaný den už je splněný). |
+| **Souhrn** | Celkem + skupiny: Teď, tento / minulý týden (Po–Ne), změna v procentních bodech (▲ ▼). Klepnutí na skupinu → její čára v grafu (znovu klepnout = skrýt). |
+| **Trend po týdnech** | 12 týdnů, tlustá čára Celkem + vybraná skupina; čárkovaně 70 %. |
+| **Návyky** | přepínač **Týdny %** (8 týdnů, vpravo běžící; barva 0 % červená → 70 % žlutá → 100 % zelená) / **Dny ✓✗** (28 dní, vpravo dnes; zelená ✓, červená ✗, šedá nezapsáno, světlá mimo plán). Ukončené návyky šedě „(do d. m.)“. Klepnutí na návyk → **Detail**. |
+
+**Detail návyku** (◀ = zpět na Přehled): popis pravidla, období 30 / 90 / 365 dní, ukazatele (Teď, tento / minulý týden,
+splněné dny z hodnocených, u čísel průměr za den), graf hodnot za den + průměr 7 dní + čárkovaně cíl za den,
+graf plnění po týdnech, kalendář ✓/✗ (nejnovější týden nahoře). **Klepnutí na den v kalendáři** otevře obrazovku Den
+s tím dnem (oprava zápisu). Stejná pravidla výpočtu jako list `Detail` v Sheets.
+
 ## Instalace na plochu (Android, Chrome)
 1. V Chrome otevřít https://vostazde.github.io/habit-tracker/ (a zadat adresu API + token, pokud tam ještě nejsou).
 2. Menu ⋮ → **Přidat na plochu** / **Nainstalovat aplikaci** (případně nabídne Chrome sám) → Instalovat.
@@ -105,7 +122,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 ## Struktura kódu (`app/`)
 | Soubor | Co dělá |
 |---|---|
-| `index.html` | kostra stránky (hlavička, obrazovky Den a Nastavení) |
+| `index.html` | kostra stránky (hlavička, záložky, obrazovky Den, Přehled, Detail návyku, Nastavení) |
 | `styles.css` | vzhled; barvy v proměnných nahoře, tmavý režim telefonu |
 | `api.js` | volání API (`ping` / `nacti` / `zapis`), uložení adresy a tokenu |
 | `db.js` | trvalé úložiště v prohlížeči (IndexedDB): klíč → hodnota (`kopie`, `cekajici`) |
@@ -113,5 +130,6 @@ python -m http.server 8000 --bind 127.0.0.1 --directory app
 | `sw.js` | Service Worker: uložení souborů appky (offline otevření), nové verze; `VERZE` doplní workflow; nový soubor appky přidat do `SOUBORY` |
 | `manifest.json` | popis pro instalaci na plochu: název „HT“, ikony, barvy, samostatné okno |
 | `ikony/` | ikony appky (generuje `nastroje/generuj-ikony.ps1`) |
-| `data.js` | data v paměti (ukládá je přes `db.js`) + výpočet denního stavu (rušení, agregace, splnění) |
-| `app.js` | vykreslení obrazovek, klepání, zápis |
+| `data.js` | data v paměti (ukládá je přes `db.js`) + výpočet denního stavu (rušení, agregace, splnění) + čísla pro Přehled a Detail (`prehled`, `dnyNavyku`, `detailNavyku`) |
+| `prehled.js` | vykreslení obrazovek Přehled a Detail návyku, grafy (SVG bez knihovny) |
+| `app.js` | obrazovky Den a Nastavení, přepínání obrazovek (`ukazObrazovku`), klepání, zápis, synchronizace |

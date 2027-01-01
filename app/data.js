@@ -1,6 +1,6 @@
 /**
- * Habit tracker – data appky a výpočty pro jeden den
- * ---------------------------------------------------
+ * Habit tracker – data appky a výpočty pro obrazovky (Den, Přehled, Detail návyku)
+ * -------------------------------------------------------------------------------
  * Data jsou v paměti (s nimi se počítá) a každá změna se navíc uloží do IndexedDB (db.js).
  * Při startu se paměť naplní z IndexedDB → appka hned ukáže data, i bez sítě.
  * Výpočty (denní hodnota, splnění, plnění v %) dělá pravidla.js – stejný soubor používá Apps Script.
@@ -277,6 +277,207 @@ var Data = (function () {
 
 
   // =====================================================================
+  // Přehled a detail návyku (fáze 7) – vše k dnešku, z dat v telefonu
+  // =====================================================================
+  // Počítá se jen z denních hodnot (dejHodnoty), ne procházením všech záznamů → rychlé i pro roky dat.
+
+  /** Denní hodnoty jednoho návyku { "2026-12-05": 1, … } (nevyplněný den chybí). */
+  function hodnotyNavyku(navyk) {
+    return dejHodnoty()[String(navyk.id)] || {};
+  }
+
+  /** Platí návyk aspoň jeden den v rozmezí od–doDne? */
+  function platiVRozmezi(navyk, od, doDne) {
+    var platnyOd = String(navyk.platny_od || '');
+    var platnyDo = String(navyk.platny_do || '');
+    return (platnyOd === '' || platnyOd <= doDne) && (platnyDo === '' || platnyDo >= od);
+  }
+
+  /** Vážený průměr plnění přes vybrané řádky návyků (váha ze sloupce vaha) – "jak" říká, které plnění vzít. */
+  function prumerRadku(radky, jak) {
+    return Pravidla.plneniSkupiny(radky.map(function (r) {
+      return { vaha: r.navyk.vaha, plneni: jak(r) };
+    }));
+  }
+
+  /**
+   * Vše pro obrazovku Přehled:
+   *   tydny   – pondělí posledních "pocetTydnu" týdnů, od nejstaršího (poslední = běžící týden)
+   *   navyky  – [{ navyk, skupina, ted, tydny: [plnění za každý týden], chyby }]
+   *             = návyky platné aspoň den v zobrazených týdnech (ukončené taky, ať je vidět jejich konec)
+   *   skupiny – [{ nazev, ted, tydny }] vážený průměr návyků skupiny (pořadí jako v listu Navyky)
+   *   celkem  – { ted, tydny } vážený průměr všech návyků
+   *   naRade  – [{ navyk, hrozi, plneniBez, plneniS, chybi }] napřed „hrozí“, pak podle zisku
+   * Plnění je 0–1, nebo null = nehodnoceno.
+   */
+  function prehled(dnes, pocetTydnu) {
+    var tydny = [];
+    var tentoTyden = Pravidla.pondeli(dnes);
+    for (var i = pocetTydnu - 1; i >= 0; i--) tydny.push(Pravidla.posunDatum(tentoTyden, -7 * i));
+
+    var radky = [];
+    navyky.forEach(function (navyk) {
+      if (!platiVRozmezi(navyk, tydny[0], dnes)) return;
+      var h = hodnotyNavyku(navyk);
+      radky.push({
+        navyk: navyk,
+        skupina: String(navyk.skupina || 'Ostatní'),
+        ted: Pravidla.plneni(navyk, h, dnes, dnes),
+        tydny: tydny.map(function (t) { return Pravidla.tyden(navyk, h, t, dnes).plneni; }),
+        chyby: Pravidla.chybyNastaveni(navyk)
+      });
+    });
+
+    // Skupina nebo celek: Teď + každý týden jako vážený průměr návyků
+    function souhrnRadku(vybrane) {
+      return {
+        ted: prumerRadku(vybrane, function (r) { return r.ted; }),
+        tydny: tydny.map(function (t, index) {
+          return prumerRadku(vybrane, function (r) { return r.tydny[index]; });
+        })
+      };
+    }
+
+    var skupiny = [];
+    radky.forEach(function (r) {
+      if (skupiny.indexOf(r.skupina) < 0) skupiny.push(r.skupina);
+    });
+
+    // Na řadě dnes: jen návyky platné dnes
+    var naRade = [];
+    radky.forEach(function (r, poradi) {
+      var vysledek = Pravidla.naRade(r.navyk, hodnotyNavyku(r.navyk), dnes);
+      if (vysledek) {
+        vysledek.navyk = r.navyk;
+        vysledek.poradi = poradi;
+        naRade.push(vysledek);
+      }
+    });
+    naRade.sort(function (a, b) {
+      if (a.hrozi !== b.hrozi) return a.hrozi ? -1 : 1;                  // napřed „hrozí pokles“
+      var ziskA = a.plneniS - (a.plneniBez || 0);
+      var ziskB = b.plneniS - (b.plneniBez || 0);
+      if (Math.abs(ziskA - ziskB) > 1e-9) return ziskB - ziskA;          // pak kdo víc získá
+      return a.poradi - b.poradi;                                        // jinak pořadí jako v listu
+    });
+
+    return {
+      tydny: tydny,
+      navyky: radky,
+      skupiny: skupiny.map(function (nazev) {
+        var s = souhrnRadku(radky.filter(function (r) { return r.skupina === nazev; }));
+        s.nazev = nazev;
+        return s;
+      }),
+      celkem: souhrnRadku(radky),
+      naRade: naRade
+    };
+  }
+
+  /**
+   * Den po dni od–doDne (proužek ✓/✗, kalendář, graf):
+   * [{ datum, plati, planovany, hodnota, barva }]
+   *   barva – jako na obrazovce Den: true zelená, false červená, null bez barvy
+   */
+  function dnyNavyku(navyk, od, doDne, dnes) {
+    var h = hodnotyNavyku(navyk);
+    var dny = [];
+    for (var d = od; d <= doDne; d = Pravidla.posunDatum(d, 1)) {
+      var plati = Pravidla.platiVDen(navyk, d);
+      var hodnota = h.hasOwnProperty(d) ? h[d] : null;
+      dny.push({
+        datum: d,
+        plati: plati,
+        planovany: Pravidla.jePlanovanyDen(navyk, d),
+        hodnota: hodnota,
+        barva: plati ? barvaDne(navyk, hodnota, d, dnes) : null
+      });
+    }
+    return dny;
+  }
+
+  /**
+   * Cíl za den pro graf hodnot (čárkovaná čára), stejně jako list Detail v Sheets:
+   *   hodnota_okno a stav s pocet_dni → pocet / okno_dni (např. voda 10 l za 7 dní → 1,43 l)
+   *   číslo s pocet_dni / dny_v_tydnu → mez ze splneno_kdyz (kroky ≥ 8000 → 8000)
+   *   stav s dny_v_tydnu → plánované dny / 7
+   */
+  function cilZaDen(navyk) {
+    var pocet = Number(String(navyk.pocet).replace(',', '.'));
+    var okno = Number(String(navyk.okno_dni).replace(',', '.'));
+    if (navyk.pravidlo === 'hodnota_okno' || (navyk.typ === 'stav' && navyk.pravidlo === 'pocet_dni')) {
+      return pocet > 0 && okno > 0 ? pocet / okno : null;
+    }
+    if (navyk.typ === 'stav') return Pravidla.rozeberDny(navyk.dny).dny.length / 7;
+    var cil = Pravidla.rozeberCil(navyk);
+    return cil ? cil.mez : null;
+  }
+
+  /**
+   * Vše pro obrazovku Detail návyku za posledních "obdobiDni" dní (jen v době platnosti):
+   *   od, do      – skutečné období (zkrácené na platnost návyku), od > do = nic k zobrazení
+   *   ted, tentoTyden, minulyTyden – plnění 0–1 / null
+   *   splnenoDni, hodnocenoDni     – splněné dny z hodnocených (dnešek jen pomáhá)
+   *   prumer      – průměrná denní hodnota v období (nula: nezapsaný den = 0, vynechat: jen zapsané), null = nic
+   *   cil         – cíl za den (viz cilZaDen)
+   *   dny         – [{ datum, plati, planovany, hodnota, barva, splneno, prumer7 }] (prumer7 = průměr 7 dní do toho dne)
+   *   tydny       – [{ od, plneni }] týdny, do kterých období zasahuje
+   */
+  function detailNavyku(navyk, dnes, obdobiDni) {
+    var h = hodnotyNavyku(navyk);
+    var od = Pravidla.posunDatum(dnes, -(obdobiDni - 1));
+    var doDne = dnes;
+    if (navyk.platny_od && String(navyk.platny_od) > od) od = String(navyk.platny_od);
+    if (navyk.platny_do && String(navyk.platny_do) < doDne) doDne = String(navyk.platny_do);
+
+    // Hodnota dne pro průměry: stav 1/0, nezapsaný den podle nevyplneno_jako; mimo platnost nic
+    function proPrumer(d) {
+      if (!Pravidla.platiVDen(navyk, d)) return null;
+      if (h.hasOwnProperty(d) && h[d] !== null) return h[d];
+      return navyk.nevyplneno_jako === 'vynechat' ? null : 0;
+    }
+    function prumerDni(prvni, posledni) {
+      var soucet = 0, pocet = 0;
+      for (var d = prvni; d <= posledni; d = Pravidla.posunDatum(d, 1)) {
+        var v = proPrumer(d);
+        if (v !== null) { soucet += v; pocet++; }
+      }
+      return pocet === 0 ? null : soucet / pocet;
+    }
+
+    var dny = od <= doDne ? dnyNavyku(navyk, od, doDne, dnes) : [];
+    var splnenoDni = 0, hodnocenoDni = 0;
+    dny.forEach(function (den) {
+      den.splneno = Pravidla.splnenoDne(navyk, h, den.datum, dnes);
+      if (den.splneno !== null) hodnocenoDni++;
+      if (den.splneno === true) splnenoDni++;
+      den.prumer7 = prumerDni(Pravidla.posunDatum(den.datum, -6), den.datum);
+    });
+
+    var tydny = [];
+    if (od <= doDne) {
+      for (var t = Pravidla.pondeli(od); t <= doDne; t = Pravidla.posunDatum(t, 7)) {
+        tydny.push({ od: t, plneni: Pravidla.tyden(navyk, h, t, dnes).plneni });
+      }
+    }
+    var tento = Pravidla.pondeli(dnes);
+    return {
+      od: od,
+      do: doDne,
+      ted: Pravidla.plneni(navyk, h, dnes, dnes),
+      tentoTyden: Pravidla.tyden(navyk, h, tento, dnes).plneni,
+      minulyTyden: Pravidla.tyden(navyk, h, Pravidla.posunDatum(tento, -7), dnes).plneni,
+      splnenoDni: splnenoDni,
+      hodnocenoDni: hodnocenoDni,
+      prumer: od <= doDne ? prumerDni(od, doDne) : null,
+      cil: cilZaDen(navyk),
+      dny: dny,
+      tydny: tydny
+    };
+  }
+
+
+  // =====================================================================
   // Nové záznamy (zatím jen sestavení, odeslání řeší app.js)
   // =====================================================================
 
@@ -325,6 +526,9 @@ var Data = (function () {
     skupinyProDen: skupinyProDen,
     najdiNavyk: najdiNavyk,
     stavNavyku: stavNavyku,
+    prehled: prehled,
+    dnyNavyku: dnyNavyku,
+    detailNavyku: detailNavyku,
     novyZaznam: novyZaznam,
     rusiciZaznam: rusiciZaznam,
     pocetZaznamu: function () { return zaznamy.length; },

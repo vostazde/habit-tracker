@@ -24,7 +24,7 @@
 var Pravidla = (function () {
 
   /** Verze výpočtu – zvýšit při každé změně souboru (viz výše). */
-  var PRAVIDLA_VERZE = 1;
+  var PRAVIDLA_VERZE = 2;   // 2 = fáze 7: naRade (blok „Na řadě dnes“ v appce)
 
   /** Zkratky dnů v týdnu (bez diakritiky) → číslo dne: pondělí = 0 … neděle = 6. */
   var DNY_V_TYDNU = { po: 0, ut: 1, st: 2, ct: 3, pa: 4, so: 5, ne: 6 };
@@ -184,17 +184,36 @@ var Pravidla = (function () {
     if (hodnota === null || hodnota === undefined) return null;
     if (navyk.typ === 'stav') return hodnota === 1;
 
-    // splneno_kdyz např. ">=8000", "<=0", "> 7,5"
-    var shoda = /^(>=|<=|>|<)\s*(-?\d+(?:[.,]\d+)?)$/.exec(String(navyk.splneno_kdyz || '').trim());
-    if (!shoda) return null;
-    var mez = Number(shoda[2].replace(',', '.'));
-    switch (shoda[1]) {
-      case '>=': return hodnota >= mez;
-      case '<=': return hodnota <= mez;
-      case '>':  return hodnota > mez;
-      case '<':  return hodnota < mez;
+    var cil = rozeberCil(navyk);
+    if (!cil) return null;
+    switch (cil.znak) {
+      case '>=': return hodnota >= cil.mez;
+      case '<=': return hodnota <= cil.mez;
+      case '>':  return hodnota > cil.mez;
+      case '<':  return hodnota < cil.mez;
     }
     return null;
+  }
+
+  /**
+   * Sloupec splneno_kdyz rozebraný na znak a mez: ">=8000" → { znak: '>=', mez: 8000 },
+   * "> 7,5" → { znak: '>', mez: 7.5 }; prázdné nebo nesmysl → null.
+   */
+  function rozeberCil(navyk) {
+    var shoda = /^(>=|<=|>|<)\s*(-?\d+(?:[.,]\d+)?)$/.exec(String(navyk.splneno_kdyz || '').trim());
+    if (!shoda) return null;
+    return { znak: shoda[1], mez: Number(shoda[2].replace(',', '.')) };
+  }
+
+  /**
+   * Nějaká hodnota, se kterou je den splněný (pro výpočet „co kdyby dnes splnil“):
+   * stav → 1; ">=8000" → 8000; "<=0" → 0; "> 7,5" → 8,5; nedá se určit → null.
+   */
+  function hodnotaProSplneni(navyk) {
+    if (navyk.typ === 'stav') return 1;
+    var cil = rozeberCil(navyk);
+    if (!cil) return null;
+    return { '>=': cil.mez, '<=': cil.mez, '>': cil.mez + 1, '<': cil.mez - 1 }[cil.znak];
   }
 
   /** Platí návyk v daný den? platny_od ≤ den ≤ platny_do (prázdné = bez omezení). */
@@ -374,6 +393,69 @@ var Pravidla = (function () {
 
 
   // =====================================================================
+  // Na řadě dnes (fáze 7 – blok v Přehledu appky; Apps Script to nepoužívá)
+  // =====================================================================
+
+  /** Kopie denních hodnot, ve které má den "datum" hodnotu "hodnota" (originál se nemění). */
+  function sHodnotou(hodnoty, datum, hodnota) {
+    var kopie = {};
+    Object.keys(hodnoty).forEach(function (d) { kopie[d] = hodnoty[d]; });
+    kopie[datum] = hodnota;
+    return kopie;
+  }
+
+  /**
+   * Pomůže dnešní splnění aktuálnímu plnění návyku?
+   * Vrací null = není na řadě (dnes už splněno, neplatí, neplánovaný den, nepomůže, chyba nastavení),
+   * jinak { hrozi, plneniBez, plneniS, chybi }:
+   *   plneniBez – plnění okna končícího dnes, když se dnes už nic nepřidá
+   *   plneniS   – plnění okna končícího dnes, když se dnes splní
+   *   hrozi     – true = bez dnešního splnění plnění klesne proti včerejšku
+   *               (z okna dnes vypadne splněný den, např. běh naposled před 4 dny při okně 4)
+   *   chybi     – kolik ještě chybí: hodnota_okno → do cíle okna; číslo se součtem za den a cílem ">=" → do cíle dne;
+   *               jinak null
+   * Příklad: běh 1 za 4 dny, naposled před 4 dny → { hrozi: true, plneniBez: 0, plneniS: 1, chybi: null }.
+   */
+  function naRade(navyk, hodnoty, dnes) {
+    if (!platiVDen(navyk, dnes) || !jePlanovanyDen(navyk, dnes)) return null;
+    if (chybyNastaveni(navyk).length > 0) return null;
+
+    var dnesni = hodnoty.hasOwnProperty(dnes) ? hodnoty[dnes] : null;
+    var plneniBez = plneniOkna(navyk, hodnoty, dnes);
+    var plneniS, chybi = null;
+
+    if (navyk.pravidlo === 'hodnota_okno') {
+      // Kolik chybí v okně do cíle: dnešek se počítá vždy (i u "vynechat" – dnes se zapsat dá)
+      var h = sHodnotou(hodnoty, dnes, dnesni === null ? 0 : dnesni);
+      if (plneniOkna(navyk, h, dnes) === null) return null;           // okno ještě není celé v platnosti
+      var s = souhrn(navyk, h, posunDatum(dnes, -(delkaOkna(navyk) - 1)), dnes);
+      chybi = s.ocekavano - s.splneno;
+      if (!(chybi > 1e-9)) return null;                                // cíl okna už je splněný
+      plneniS = 1;
+    } else {
+      // pocet_dni a dny_v_tydnu: dnes splněno → není co řešit
+      if (hodnoceniDne(navyk, hodnoty, dnes) === true) return null;
+      var hodnotaSplneni = hodnotaProSplneni(navyk);
+      if (hodnotaSplneni === null) return null;
+      plneniS = plneniOkna(navyk, sHodnotou(hodnoty, dnes, hodnotaSplneni), dnes);
+      if (plneniS === null || (plneniBez !== null && plneniS <= plneniBez)) return null;
+      var cil = rozeberCil(navyk);
+      if (navyk.typ !== 'stav' && navyk.agregace_den === 'soucet' && cil && cil.znak === '>=') {
+        chybi = cil.mez - (dnesni === null ? 0 : dnesni);
+      }
+    }
+
+    var vcera = plneniOkna(navyk, hodnoty, posunDatum(dnes, -1));
+    return {
+      hrozi: plneniBez !== null && vcera !== null && plneniBez < vcera,
+      plneniBez: plneniBez,
+      plneniS: plneniS,
+      chybi: chybi
+    };
+  }
+
+
+  // =====================================================================
   // Řádky pro listy Denni a Tydny (generuje Apps Script)
   // =====================================================================
 
@@ -501,6 +583,10 @@ var Pravidla = (function () {
     plneni: plneni,
     plneniSkupiny: plneniSkupiny,
     tyden: tyden,
+    // Přehled v appce (fáze 7)
+    naRade: naRade,
+    hodnotaProSplneni: hodnotaProSplneni,
+    rozeberCil: rozeberCil,
     // listy Denni a Tydny
     denniRadky: denniRadky,
     tydenniRadky: tydenniRadky,

@@ -219,6 +219,52 @@ bezpecne('Skupina', function () {
   test('nic hodnoceno → nehodnoceno', P.plneniSkupiny([{ vaha: 1, plneni: null }]), null);
 });
 
+bezpecne('Na řadě dnes', function () {
+  skupina('Na řadě dnes (fáze 7)');
+  var r;
+  r = P.naRade(NAVYKY.beh, H.beh, '2026-12-09');
+  test('běh 9. 12.: naposled 5. 12. (okno 4) → bez dneška 0 %, se splněním 100 %, hrozí',
+       r, { hrozi: true, plneniBez: 0, plneniS: 1, chybi: null });
+  test('běh 8. 12.: 5. 12. je pořád v okně → není na řadě', P.naRade(NAVYKY.beh, H.beh, '2026-12-08'), null);
+  test('běh 10. 12.: dnes už uběhl → není na řadě', P.naRade(NAVYKY.beh, H.beh, '2026-12-10'), null);
+
+  r = P.naRade(NAVYKY.kroky, H.kroky, '2026-12-07');
+  test('kroky 7. 12.: 4 z 5 dní → bez dneška 80 %', r.plneniBez, 0.8);
+  test('kroky 7. 12.: se splněním 100 %', r.plneniS, 1);
+  test('kroky 7. 12.: včerejší okno začíná před platny_od → nehrozí', r.hrozi, false);
+  test('kroky 7. 12.: zapsáno 2000, cíl ≥ 8000 → chybí 6000', r.chybi, 6000);
+
+  test('bez alkoholu 10. 12.: nezapsaný den = 0 = splněno → není na řadě',
+       P.naRade(NAVYKY.alkohol, H.alkohol, '2026-12-10'), null);
+
+  test('plavání st 2. 12.: neplánovaný den → není na řadě', P.naRade(NAVYKY.plavani, H.plavani, '2026-12-02'), null);
+  test('plavání čt 3. 12.: út ✓, dnes nic → bez dneška 50 %, se splněním 100 %, hrozí',
+       P.naRade(NAVYKY.plavani, H.plavani, '2026-12-03'), { hrozi: true, plneniBez: 0.5, plneniS: 1, chybi: null });
+
+  r = P.naRade(NAVYKY.voda, H.voda, '2026-12-07');
+  test('voda 7. 12.: 8 l z 10 l → bez dneška 80 %', r.plneniBez, 0.8);
+  test('voda 7. 12.: chybí 2 l', r.chybi, 2);
+  test('voda 7. 12.: nehrozí (včerejší okno před platny_od), se splněním 100 %', [r.hrozi, r.plneniS], [false, 1]);
+  test('voda: cíl okna splněný → není na řadě',
+       P.naRade(NAVYKY.voda, { '2026-12-01': 6, '2026-12-05': 5 }, '2026-12-07'), null);
+
+  r = P.naRade(NAVYKY.spanek, H.spanek, '2026-12-14');
+  test('spánek 14. 12.: zapsáno 5,5 (✗) → bez dneška 70 %', r.plneniBez, 0.7);
+  test('spánek 14. 12.: se splněním 3 dobré ze 4 → strop 100 %, hrozí (včera 100 %), chybí se neukazuje',
+       [r.plneniS, r.hrozi, r.chybi], [1, true, null]);
+
+  var behUkonceny = Object.assign({}, NAVYKY.beh, { platny_do: '2026-12-08' });
+  test('ukončený návyk → není na řadě', P.naRade(behUkonceny, H.beh, '2026-12-09'), null);
+  test('chybné nastavení → není na řadě',
+       P.naRade({ typ: 'stav', pravidlo: 'pocet_dni', okno_dni: 4 }, {}, '2026-12-09'), null);
+  test('běh 3. 12.: okno ještě není celé v platnosti → není na řadě', P.naRade(NAVYKY.beh, H.beh, '2026-12-03'), null);
+
+  test('hodnotaProSplneni: stav → 1', P.hodnotaProSplneni(NAVYKY.beh), 1);
+  test('hodnotaProSplneni: "> 7,5" → 8,5', P.hodnotaProSplneni({ typ: 'cislo', splneno_kdyz: '> 7,5' }), 8.5);
+  test('hodnotaProSplneni: "<=0" → 0', P.hodnotaProSplneni(NAVYKY.alkohol), 0);
+  test('hodnotaProSplneni: bez cíle → null', P.hodnotaProSplneni(NAVYKY.voda), null);
+});
+
 bezpecne('Řádky Denni a Tydny', function () {
   skupina('Řádky pro listy Denni a Tydny');
   var kratky = { id: 'kratky', skupina: 'Test', typ: 'stav', pravidlo: 'pocet_dni', pocet: 1, okno_dni: 1,

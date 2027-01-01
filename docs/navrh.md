@@ -280,7 +280,7 @@ Vzorec spouštěče zjistit neumí (vlastní funkce nesmí číst spouštěče, 
 Habit tracker/
   CLAUDE.md
   docs/          návrh, návody
-  app/           PWA (index.html, styles.css, api.js, db.js, data.js, app.js, sw.js, manifest.json, ikony/, pravidla.js)
+  app/           PWA (index.html, styles.css, api.js, db.js, data.js, app.js, prehled.js, sw.js, manifest.json, ikony/, pravidla.js)
   apps-script/   kód API pro Sheets
   testy/         testy v prohlížeči (spustit-testy.cmd → localhost:8010): pravidla.html (pravidla.js),
                  prepocet.html (prepocet.js v simulaci Apps Scriptu)
@@ -317,12 +317,36 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | Synchronizace (`synchronizuj()`) | odeslat čekající + přírůstkově dotáhnout; spouští ji návrat do appky, událost `online` a offline každých 60 s, dokud je appka na obrazovce (slabý signál / Wi-Fi bez internetu) |
 | Změna adresy API s neodeslanými | dotaz: neodeslané patří k předchozí tabulce → zahodit, nebo nechat starou adresu (ochrana TEST × ostrá) |
 | Nová verze appky | Service Worker ji stáhne na pozadí, použije se při dalším otevření |
-| Service Worker (`sw.js`) | schránka `ht-<verze>` se soubory appky (fáze 5: 12 vč. `pravidla.js`) (seznam `SOUBORY`, nový soubor appky = přidat); instalace stáhne vše (`cache: 'reload'`, mimo HTTP mezipaměť), hned převezme (`skipWaiting`), staré schránky smaže; chybějící soubor se doplní ze sítě |
+| Service Worker (`sw.js`) | schránka `ht-<verze>` se soubory appky (fáze 5: 12 vč. `pravidla.js`; fáze 7: 13 vč. `prehled.js`) (seznam `SOUBORY`, nový soubor appky = přidat); instalace stáhne vše (`cache: 'reload'`, mimo HTTP mezipaměť), hned převezme (`skipWaiting`), staré schránky smaže; chybějící soubor se doplní ze sítě |
 | Verze | `VERZE = '__VERZE__'` v `sw.js`, workflow Pages ji při nasazení nahradí zkratkou commitu → každé nasazení = nová verze, nic ručně (rozhodl Claude 2026-12-26: ruční zvyšování se dá zapomenout) |
 | Strategie | GitHub Pages: nejdřív schránka (offline, rychlé); `localhost`: nejdřív síť, schránka jen bez serveru (vývoj bez zastaralých souborů) |
 | Zobrazení verze | Nastavení → „Verze appky v telefonu“ (název schránky) |
 | Instalace | `manifest.json`: `short_name` „HT“ (pod ikonou), `name` „Habit tracker“ (dialog instalace), `display: standalone` (bez adresního řádku), na výšku, zelená `#2f6f4f` (lišta + úvodní obrazovka) |
 | Ikony | bílá fajfka na zelené; `app/ikony/`: 192 a 512 px (zaoblený čtverec) + 512 px maskovací (Android ořízne do svého tvaru); generuje `nastroje/generuj-ikony.ps1` (System.Drawing, nic se neinstaluje) |
+
+## 5c. Appka – fáze 7: obrazovka Přehled (rozhodnuto 2026-12-31 / 2027-01-01)
+
+| Téma | Rozhodnuto |
+|---|---|
+| Forma | nová obrazovka **Přehled** (záložky Den / Přehled pod hlavičkou) + obrazovka **Detail návyku** |
+| Zdroj | lokální data appky (kopie listů + čekající) přes `pravidla.js` → živě, i offline; vždy **k dnešku** (ne k dni zvolenému na obrazovce Den) |
+| P3 Na řadě dnes | nahoře; návyky dnes platné a plánované, dnes nesplněné, kterým dnešní splnění zvedne aktuální plnění; napřed ty, kterým bez dneška % klesne („hrozí“), pak podle zisku; `hodnota_okno` a součet s cílem `>=` ukážou „chybí …“; **zápis přímo v Přehledu** (stejné tlačítko ✓ / rozbalovací pole jako na obrazovce Den, rozhodl Zdenda, D3); splněný návyk v seznamu zůstane do odchodu z Přehledu (jde vrátit) |
+| P1 Souhrn | Celkem + skupiny: Teď / Tento týden / Minulý týden / Změna v p. b.; Celkem = vážený průměr všech návyků podle `vaha` (jako skupiny); klepnutí na skupinu → její čára v grafu P5 |
+| P5 Graf | 12 týdnů, Celkem (tlustá čára) + klepnutá skupina (D2); vlastní SVG bez knihovny |
+| P2 / P4 | jeden seznam návyků s přepínačem **Týdny %** (8 týdnů, barevná škála 0 % červená → 70 % žlutá → 100 % zelená) / **Dny ✓✗** (28 dní) (D1); ukončené návyky šedě, dokud spadají do zobrazených týdnů |
+| P7 Detail návyku | klepnutí na návyk v P2/P4; jako list `Detail` v Sheets (D4): pravidlo, Teď, tento / minulý týden, splněné dny v období, průměr za den; graf denních hodnot + průměr 7 dní + cíl za den; graf týdnů v %; kalendář ✓/✗ (svisle Po–Ne × týdny, klepnutí na den → obrazovka Den); období 30 / 90 / 365 dní |
+| P6 Série | ne |
+| Výpočty | nová funkce `Pravidla.naRade` (P3) → `PRAVIDLA_VERZE` 2 + ruční kopie do Apps Scriptu (Sheets ji nepoužívá, ale soubor má být stejný; hlídá `test-api.ps1`); ostatní bloky skládá `data.js` z existujících funkcí `pravidla.js` |
+
+### Implementace (2027-01-01)
+| Kde | Co |
+|---|---|
+| `pravidla.js` (verze 2) | `naRade(navyk, hodnoty, dnes)` → null / `{ hrozi, plneniBez, plneniS, chybi }`: `pocet_dni` / `dny_v_tydnu` = plnění okna s dneškem „co kdyby splnil“ (`hodnotaProSplneni`) > bez něj; `hodnota_okno` = chybí do cíle okna > 0 (dnešek se počítá i u `vynechat`); `hrozi` = bez dneška < okno do včerejška; `rozeberCil` (sdílený rozbor `splneno_kdyz`). Testy `testy/pravidla.html` **104** (+23) |
+| `data.js` | `prehled(dnes, 12)`: týdny, řádky návyků (Teď + plnění týdnů), skupiny a Celkem (vážený průměr `vaha`), seřazené Na řadě; `dnyNavyku(od, do)` barva dne jako obrazovka Den; `detailNavyku(dnes, obdobi)`: ukazatele, dny s průměrem 7 dní, týdny, cíl za den (jako list `Detail`: `hodnota_okno` a stav `pocet_dni` = pocet/okno, číslo = mez `splneno_kdyz`, stav `dny_v_tydnu` = plánované dny/7); počítá z denních hodnot v paměti (vykreslení 4–12 ms při 2 700 záznamech) |
+| `prehled.js` (nový) | vykreslení Přehledu a Detailu, grafy SVG (`grafCar`, `grafSloupcu`), barevná škála `barvaPlneni` |
+| `app.js` | `prekresli()` = překreslí zobrazenou obrazovku (dříve jen `vykresliDen`), `ukazObrazovku()`; řádky a zápis s parametrem `den` (`radekNavyku`, `klikStav`, `pridejCislo`) → stejný kód pro obrazovku Den i Na řadě |
+| `sw.js` | `prehled.js` v `SOUBORY` (13 souborů) |
+| Skupiny v seznamu | v pořadí prvního výskytu v `Navyky`, pod skupinou všechny její návyky (jako obrazovka Den) |
 
 ## 6. Fáze
 
@@ -335,7 +359,7 @@ Návod ke spuštění a ovládání: `docs/navod-appka.md`.
 | 4 | Offline + sync | IndexedDB, fronta, Service Worker, instalace na plochu – **hotovo 2026-12-26** (kap. 5b) |
 | 5 | Pravidla + plnění v % | `pravidla.js`, listy `Denni` a `Tydny` – **hotovo 2026-12-26** (kap. 4) |
 | 6 | Dashboard Sheets | listy `Dashboard` + `Detail` – **hotovo 2026-12-27** (kap. 4c) |
-| 7 | Mini dashboard v appce | obsah se upřesní |
+| 7 | Mini dashboard v appce | obrazovky Přehled + Detail návyku (kap. 5c) – rozpracováno 2027-01-01 |
 | 8 | Ostrý provoz | ostrý Sheet, nový token, nasazení na telefon |
 
 ## 7. Rizika

@@ -31,6 +31,7 @@ var SOUBORY = [
   'db.js',
   'pravidla.js',
   'data.js',
+  'prehled.js',
   'app.js',
   'manifest.json',
   'ikony/ikona-192.png',

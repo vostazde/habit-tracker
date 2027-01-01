@@ -201,6 +201,135 @@ input {
 .tl-hlavni { background: var(--hlavni); color: var(--hlavni-text); border-color: transparent; font-weight: 600; }
 .vysledek { margin-top: 14px; }
 
+/* ----- Záložky Den / Přehled (fáze 7) ----- */
+.zalozky { display: flex; gap: 6px; padding: 8px 12px 0; }
+.zalozky[hidden] { display: none; }
+.zalozka { flex: 1; min-height: 38px; font-weight: 600; color: var(--text-slaby); }
+.zalozka.aktivni { background: var(--hlavni); color: var(--hlavni-text); border-color: transparent; }
+
+/* ----- Přehled ----- */
+#prehled { padding-top: 4px; }
+.blok { padding: 0 12px; margin-bottom: 14px; }
+.blok > h2 {
+  font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--text-slaby); margin: 10px 4px 4px;
+  display: flex; justify-content: space-between; align-items: baseline;
+}
+.blok > h2 .poznamka { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+
+/* Na řadě dnes: doplňující řádek pod názvem */
+.na-rade-info { display: block; font-size: 12px; color: var(--text-slaby); margin-top: -2px; }
+.na-rade-info.hrozi { color: var(--nesplneno); }
+
+/* Souhrn: 5 sloupců (název, Teď, tento, minulý týden, změna) */
+.souhrn {
+  background: var(--karta); border: 1px solid var(--okraj); border-radius: var(--polomer);
+  padding: 4px; display: flex; flex-direction: column; gap: 2px;
+}
+.radek-souhrnu {
+  display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px 52px 44px; gap: 3px;
+  align-items: center; min-height: 32px; padding: 0 4px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; text-align: left;
+}
+.radek-souhrnu.zahlavi { min-height: 20px; font-size: 11px; color: var(--text-slaby); text-align: center; }
+.radek-souhrnu.celkem { font-weight: 700; }
+.radek-souhrnu.vybrany { border-color: var(--hlavni); }
+.nazev-souhrnu { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.bunka-plneni {
+  display: block; text-align: center; font-size: 13px; border-radius: 4px;
+  padding: 3px 0; color: #1d2420; min-height: 22px;
+}
+.zmena { text-align: center; font-size: 12px; color: var(--text-slaby); }
+.zmena.lepsi { color: var(--splneno); }
+.zmena.horsi { color: var(--nesplneno); }
+
+/* Grafy (SVG) */
+.karta-grafu {
+  background: var(--karta); border: 1px solid var(--okraj); border-radius: var(--polomer); padding: 6px;
+}
+.graf { width: 100%; height: auto; display: block; }
+.graf .mrizka { stroke: var(--okraj); stroke-width: 1; }
+.graf .mrizka.hranice { stroke-dasharray: 3 3; }
+.graf .osa { fill: var(--text-slaby); font-size: 10px; }
+.graf .cara { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.graf .cara.celkem { stroke: var(--text); stroke-width: 3; }
+.graf .cara.skupina { stroke: var(--test); }
+.graf .bod.celkem { fill: var(--text); }
+.graf .bod.skupina { fill: var(--test); }
+.graf .sloupec { fill: var(--okraj); }
+.graf .sloupec.ano { fill: var(--splneno); opacity: 0.75; }
+.graf .sloupec.ne { fill: var(--nesplneno); opacity: 0.75; }
+.graf .cara.prumer { stroke: var(--text); stroke-width: 1.5; }
+.graf .cara.cil { stroke: var(--hlavni); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.legendy { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin: 2px 4px 0; }
+.legendy .napoveda { margin: 0; font-size: 12px; }
+.legenda::before {
+  content: ''; display: inline-block; width: 16px; height: 0; margin-right: 5px; vertical-align: middle;
+  border-top: 3px solid var(--text);
+}
+.legenda.skupina::before { border-top-color: var(--test); }
+.legenda.prumer::before { border-top-width: 2px; }
+.legenda.cil::before { border-top: 2px dashed var(--hlavni); }
+
+/* Přepínač (segment) */
+.prepinac { display: flex; margin: 4px 0 8px; }
+.prepinac button { flex: 1; min-height: 36px; border-radius: 0; font-size: 15px; }
+.prepinac button:first-child { border-radius: var(--polomer) 0 0 var(--polomer); }
+.prepinac button:last-child { border-radius: 0 var(--polomer) var(--polomer) 0; }
+.prepinac button + button { border-left: none; }
+.prepinac button.aktivni { background: var(--hlavni); color: var(--hlavni-text); border-color: var(--hlavni); }
+
+/* Seznam návyků: Týdny % (název + 8 buněk) */
+.skupina-nadpis { font-size: 12px; color: var(--text-slaby); text-transform: uppercase; margin: 8px 4px 2px; }
+.radek-tydnu {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(8, 28px); gap: 2px;
+  align-items: center; width: 100%; min-height: 34px; padding: 2px 4px; margin-bottom: 2px; text-align: left;
+}
+.radek-tydnu .bunka-plneni { font-size: 11px; padding: 4px 0; }
+.radek-tydnu.zahlavi { min-height: 18px; border: none; background: transparent; color: var(--text-slaby); font-size: 12px; }
+.bunka-zahlavi { font-size: 9px; text-align: center; color: var(--text-slaby); }
+.nazev-navyku { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.nazev-navyku.ukonceny { color: var(--text-slaby); }
+
+/* Seznam návyků: Dny ✓✗ (název nad proužkem 28 dní) */
+.radek-dnu { display: block; width: 100%; padding: 4px 8px 6px; margin-bottom: 2px; text-align: left; }
+.radek-dnu .nazev-navyku { display: block; font-size: 14px; }
+.prouzek { display: flex; gap: 1px; margin-top: 3px; }
+.prouzek .den-ctverec { flex: 1; height: 14px; min-width: 0; }
+.prouzek .den-ctverec.pondeli { margin-left: 3px; }
+
+/* Čtvereček dne (proužek i kalendář) */
+.den-ctverec { display: block; border-radius: 2px; background: var(--okraj); border: none; padding: 0; min-height: 0; }
+.den-ctverec.ano { background: var(--splneno); }
+.den-ctverec.ne { background: var(--nesplneno); }
+.den-ctverec.nic { background: var(--okraj); }
+.den-ctverec.mimo { background: var(--okraj); opacity: 0.35; }
+.den-ctverec.neplati { background: transparent; }
+
+/* ----- Detail návyku ----- */
+.detail-lista { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; }
+.detail-lista h2 { margin: 0; font-size: 20px; }
+#detail-navyku { padding: 0 12px; }
+.ukazatele { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.ukazatel {
+  background: var(--karta); border: 1px solid var(--okraj); border-radius: var(--polomer);
+  padding: 6px; text-align: center;
+}
+.ukazatel-hodnota { display: block; font-size: 18px; font-weight: 700; border-radius: 6px; padding: 2px 0; }
+.ukazatel-hodnota[style*="background"] { color: #1d2420; }
+.ukazatel-popis { display: block; font-size: 12px; color: var(--text-slaby); margin-top: 2px; }
+.blok-detail h3 { font-size: 13px; text-transform: uppercase; color: var(--text-slaby); margin: 14px 4px 4px; }
+
+/* Kalendář: popisek týdne + 7 dní */
+.kalendar {
+  display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 3px;
+  background: var(--karta); border: 1px solid var(--okraj); border-radius: var(--polomer); padding: 6px;
+}
+.kalendar .den-ctverec { height: 22px; }
+.kalendar .den-ctverec.dnes { outline: 2px solid var(--text); outline-offset: -2px; }
+.kalendar-zahlavi { font-size: 11px; text-align: center; color: var(--text-slaby); }
+.kalendar-tyden { font-size: 11px; color: var(--text-slaby); line-height: 22px; }
+
 /* ----- Zpráva dole ----- */
 .zprava {
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
